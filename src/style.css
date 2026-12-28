@@ -95,7 +95,7 @@ h1 em{margin-right:.052em;font-size:.85em;font-weight:450;color:#ffcf80;letter-s
   box-shadow:0 3px 14px #1608001c;
 }
 .modes{display:flex;align-items:center;padding:5px;gap:5px;border-radius:15px}
-.modes button{flex:1;height:clamp(43px,5.25vh,53px);border-radius:10px;font-size:clamp(16px,1.13vw,19px)}
+.modes button{flex:1;height:clamp(43px,5.25vh,53px);border-radius:10px;font-size:clamp(14px,1.02vw,17px);gap:6px;padding:0 8px;white-space:nowrap}
 .modes button:hover{background:#ffffff23}
 .modes button[aria-pressed=true]{background:var(--cream);color:#30271d;box-shadow:0 2px 6px #2d160c26}
 .modes button svg{width:1.38em;height:1.38em}

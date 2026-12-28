@@ -4,7 +4,8 @@ import { bridgeBlocked } from './park-bridge.js';
 const gap=(a,b)=>dist(a.x,a.z,b.x,b.z);
 const heading=(a,b)=>Math.atan2(b.x-a.x,a.z-b.z);
 const degrees=r=>(360+r/RAD)%360;
-const topSpeed=bike=>bike?6.52:2.23;
+const topSpeed=mode=>mode==='recumbent'?13.4:mode==='bike'?6.52:2.23;
+const isWheeled=mode=>mode==='bike'||mode==='recumbent';
 
 // A straight line or a circular arc, parameterized by distance traveled.
 function point(leg,d) {
@@ -42,7 +43,8 @@ function bend(world,p,q,r,bike) {
   return null;
 }
 
-function makeCourse(world,path,bike) {
+function makeCourse(world,path,mode) {
+  const bike=isWheeled(mode);
   const nodes=[],legs=[];
   for (const [x,z] of path) {
     const p={x,z};
@@ -59,7 +61,7 @@ function makeCourse(world,path,bike) {
 
   // Propagate braking limits backwards from the destination, then cap the
   // speed reachable from the preceding bend. Units are meters and seconds.
-  const top=topSpeed(bike),accel=bike?2.25:2.55,brake=bike?3.35:3;
+  const top=topSpeed(mode),accel=bike?2.25:2.55,brake=bike?3.35:3;
   let next=0;
   for (let i=legs.length-1;i>=0;i--) {
     const leg=legs[i],{a,b,length,radius,yaw}=leg;
@@ -114,7 +116,7 @@ export class Guide {
     s.speed=0;
     this.goal=s.target;
     this.mode=s.mode;
-    this.legs=makeCourse(world,route?.path||[],this.mode==='bike');
+    this.legs=makeCourse(world,route?.path||[],this.mode);
     this.index=0;
     this.time=0;
     this.active=true;
@@ -182,9 +184,9 @@ export class Guide {
     return moved;
   }
   advance(leg,h) {
-    const p=this.player,s=p.state,bike=this.mode==='bike';
+    const p=this.player,s=p.state,bike=isWheeled(this.mode);
     const d=leg.travel(this.time),to=point(leg,d);
-    const v=Math.min(gap(s,to)/h,topSpeed(bike));
+    const v=Math.min(gap(s,to)/h,topSpeed(this.mode));
     const previousTurn=p.turn;
     const turn=bike && leg.radius ? v/(leg.radius*99*RAD) : 0;
     const yaw=s.yaw*RAD;
@@ -192,7 +194,7 @@ export class Guide {
     // for manual input. Player handles every position change and collision,
     // including the walking gait, eye height, footsteps and bicycle lean.
     p.turn=this.controls[0]=turn;
-    this.controls[1]=v/topSpeed(bike);
+    this.controls[1]=v/topSpeed(this.mode);
     p.forward=v;
     s.yaw=degrees(heading(s,to))-turn*99*h;
     const moved=p.tick(h);

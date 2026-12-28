@@ -4,7 +4,7 @@ import {
   Camera,BellRing,Pause,ZoomIn,Play,House,ChevronRight,ChevronLeft,Armchair,
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
-  Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture
+  Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Gauge
 } from 'lucide';
 import {PLACES} from './places.js';
 
@@ -13,7 +13,7 @@ const icons={Footprints,Bike,ChevronDown,ArrowRight,MapPin,Gamepad2,Info,
   Camera,BellRing,Pause,ZoomIn,Play,House,ChevronRight,ChevronLeft,Armchair,
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
-  Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture};
+  Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Gauge};
 export const $=sel=>document.querySelector(sel),all=sel=>Array.from(document.querySelectorAll(sel));
 export function icon(name,size=20,width=1.875){
   return createElement(icons[name],{width:size,height:size,'stroke-width':width,'aria-hidden':'true'}).outerHTML
@@ -52,7 +52,7 @@ function controls(touch){
     ${line('Walk or ride to a point','Click the ground')}
     ${line('Free look','Double-click · Esc to release')}
     ${line('Move faster','Hold '+key('Shift'))}
-    ${line('Switch walk / bike',key('B'))}
+    ${line('Switch walk / bike / recumbent',key('1','2','3')+' or '+key('B'))}
     ${line('Bike brake / bell',key('Space')+' / '+key('R'))}
     ${line('Map / photo',key('M')+' / '+key('P'))}
     ${line('Focus / save a photo',key('L')+' / '+key('Enter'))}

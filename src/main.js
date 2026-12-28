@@ -33,9 +33,11 @@ const settings={
   quality:requestQuality.get(link.get('quality'))??savedQuality
 };
 let origin=place(link.get('start'))||place(stored.origin)||PLACES[0];
-const initialMode=['walk','bike'].includes(link.get('mode'))?link.get('mode'):stored.mode;
+const MODES=['walk','bike','recumbent'];
+const isWheeled=m=>m==='bike'||m==='recumbent';
+const initialMode=MODES.includes(link.get('mode'))?link.get('mode'):stored.mode;
 const state={
-  ...origin,speed:0,target:null,afternoon:settings.afternoon,mode:initialMode==='bike'?'bike':'walk',
+  ...origin,speed:0,target:null,afternoon:settings.afternoon,mode:MODES.includes(initialMode)?initialMode:'walk',
   visited:new Set(Array.isArray(stored.visited)?stored.visited.filter(place):[])
 };
 const audio=new Outdoors(null,stored.sound!==false);
@@ -76,19 +78,20 @@ function sound(){
   panel.querySelector('[data-do="sound"]')?.setAttribute('aria-checked',String(audio.enabled))
 }
 function mode(to){
+  const wheeled=isWheeled(to);
   if(state.mode!==to){
     state.mode=to;
     if(player&&active()){
       const front=player.forward;
-      player.forward=to==='bike'?front:Math.min(2.5,Math.max(-1.5,front));
+      player.forward=wheeled?front:Math.min(2.5,Math.max(-1.5,front));
       player.side=0;player.turn=0;player.gait=0;
-      if(to==='bike')audio.ring();
+      if(wheeled)audio.ring();
       if(state.target)atlas.routeTo(state.target,state)
     }
     persist()
   }
-  for(const m of ['walk','bike'])for(const b of all(`[data-do="${m}"]`))b.setAttribute('aria-pressed',String(m===to));
-  $('#speed').hidden=to!=='bike';hud.classList.toggle('bike',to==='bike')
+  for(const m of MODES)for(const b of all(`[data-do="${m}"]`))b.setAttribute('aria-pressed',String(m===to));
+  $('#speed').hidden=!wheeled;hud.classList.toggle('bike',wheeled)
 }
 function unlock(){if(document.pointerLockElement)document.exitPointerLock?.()}
 function stop(){
@@ -394,7 +397,7 @@ function dispatch(what){
     case 'close':dismiss(false,true);break;
     case 'sound':audio.toggle();sound();persist();break;
     case 'full':full();break;
-    case 'walk':case 'bike':mode(what);break;
+    case 'walk':case 'bike':case 'recumbent':mode(what);break;
     case 'map':openMap();break;
     case 'photo':photo();break;
     case 'focus':changeFocus();break;
@@ -460,16 +463,20 @@ window.addEventListener('keydown',e=>{
   if(key==='KeyP'&&active())return photo();
   if(view==='photo'){if(key==='Enter')save();if(key==='KeyL')changeFocus();return}
   if(key==='KeyH'||e.key==='?')return popup('help');
-  if(key==='Digit1'||key==='Digit2'||key==='KeyB'){
+  if(key==='Digit1'||key==='Digit2'||key==='Digit3'||key==='KeyB'){
     hintOff();
-    mode(key==='Digit2'||(key==='KeyB'&&state.mode==='walk')?'bike':'walk');return
+    if(key==='Digit1')mode('walk');
+    else if(key==='Digit2')mode('bike');
+    else if(key==='Digit3')mode('recumbent');
+    else mode(MODES[(MODES.indexOf(state.mode)+1)%MODES.length]);
+    return
   }
   if(view==='title'){
     if(['Enter','KeyW','Space','ArrowUp'].includes(key)){e.preventDefault();travel()}
   }else if(view==='game'){
     if(key==='KeyG')assist();
     if(key==='KeyM')openMap();
-    if(key==='KeyR'&&state.mode==='bike')audio.ring()
+    if(key==='KeyR'&&isWheeled(state.mode))audio.ring()
   }
 });
 window.addEventListener('keyup',e=>{

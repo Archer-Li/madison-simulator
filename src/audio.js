@@ -70,8 +70,10 @@ export class Outdoors {
     const t=this.ctx.currentTime;
     this.tracks.lake?.gain.setTargetAtTime(water*.673,t,.63);
     if(this.tracks.bike){
-      this.tracks.bike.gain.setTargetAtTime(s.mode==='bike'?.094*clamp(s.speed/4):0,t,.15);
-      this.tracks.bike.source.playbackRate.setTargetAtTime(.66+.51*clamp(s.speed/9),t,.21)
+      const wheeled=s.mode==='bike'||s.mode==='recumbent';
+      const maxSpeed=s.mode==='recumbent'?26.82:9;
+      this.tracks.bike.gain.setTargetAtTime(wheeled?.094*clamp(s.speed/4):0,t,.15);
+      this.tracks.bike.source.playbackRate.setTargetAtTime(.66+(s.mode==='recumbent'?.78:.51)*clamp(s.speed/maxSpeed),t,.21)
     }
   }
 }

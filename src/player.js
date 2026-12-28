@@ -27,7 +27,7 @@ export class Player {
     }
     Object.assign(s,{x,z,yaw,pitch,speed:0});
     s.foot=bridgeFloor(x,z,w.floor(x,z),place.foot);
-    this.eye=s.foot+(s.mode==='bike'?1.62:1.71);this.lastNotice=0
+    this.eye=s.foot+(s.mode==='recumbent'?1.02:s.mode==='bike'?1.62:1.71);this.lastNotice=0
   }
   turnView(dx,dy){
     const s=this.state;
@@ -49,12 +49,12 @@ export class Player {
     }
   }
   tick(dt){
-    const s=this.state,w=this.world,bike=s.mode==='bike',keys=this.keys;
+    const s=this.state,w=this.world,bike=s.mode==='bike',recumbent=s.mode==='recumbent',wheeled=bike||recumbent,keys=this.keys;
     const held=(...str)=>str.some(v=>keys.has(v))?1:0;
     let front=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')+this.pad[1];
     let side=held('KeyD')-held('KeyA')+this.pad[0];
     let turn=held('ArrowRight','KeyE')-held('ArrowLeft','KeyQ');
-    if(bike){turn+=side;side=0}
+    if(wheeled){turn+=side;side=0}
     if(front||side||turn)this.goal=null;
     if(this.goal){
       const [u,v]=this.goal,D=dist(s.x,s.z,u,v);
@@ -64,25 +64,26 @@ export class Player {
         turn=clamp(angle*3.4,-1,1);front=clamp(D*.56,.23,1)*Math.max(0,Math.cos(angle))
       }
     }
-    if(bike&&keys.has('Space'))front=0;
+    if(wheeled&&keys.has('Space'))front=0;
     const boost=held('ShiftLeft','ShiftRight')||this.stickBoost;
-    let top=bike?(boost?9.74:6.52):(boost?4.54:2.23);
+    let top=recumbent?(boost?26.8224:17.8816):bike?(boost?9.74:6.52):(boost?4.54:2.23);
     const mag=Math.max(1,Math.hypot(front,side));
     front=front/mag;side=side/mag;
-    if(front<0)front*=bike?.39:.72;
+    if(front<0)front*=recumbent?.18:bike?.39:.72;
     let moved=0,blocked=null;
-    const steps=Math.max(1,Math.ceil(dt/.018)),delta=dt/steps;
+    const steps=Math.max(1,Math.ceil(dt/.018),Math.ceil(Math.max(Math.hypot(this.forward,this.side),top)*dt/.15)),delta=dt/steps;
     for(let n=0;n<steps;n++){
-      const speed=bike?keys.has('Space')?15:front?3.18:3.63:12.4;
+      const speed=recumbent?(keys.has('Space')?16:front?2.4:2.8):bike?(keys.has('Space')?15:front?3.18:3.63):12.4;
       const k=1-Math.exp(-speed*delta);
       this.forward=mix(this.forward,front*top,k);
       this.side=mix(this.side,side*top,k);
       this.turn=mix(this.turn,clamp(turn,-1,1),1-Math.exp(-15*delta));
-      if(Math.abs(this.turn)>.0001)s.yaw=(s.yaw+delta*this.turn*(bike?99:110)+360)%360;
+      const yawRate=recumbent?mix(95,42,clamp((Math.abs(this.forward)-6)/20)):bike?99:110;
+      if(Math.abs(this.turn)>.0001)s.yaw=(s.yaw+delta*this.turn*yawRate+360)%360;
       s.pitch=clamp(s.pitch+delta*70*(held('PageUp')-held('PageDown')),-76,78);
       const sin=Math.sin(s.yaw*RAD),cos=Math.cos(s.yaw*RAD);
       const dx=(sin*this.forward+cos*this.side)*delta,dz=(-cos*this.forward+sin*this.side)*delta;
-      const r=bike?.302:.219;
+      const r=recumbent?.33:bike?.302:.219;
       if(Math.abs(dx)+Math.abs(dz)>.00006){
         const x=s.x,z=s.z;
         const test=(u,v)=>{
@@ -104,7 +105,7 @@ export class Player {
       }
       // Track exact deck height independently of the camera's damped eye.
       s.foot=bridgeFloor(s.x,s.z,w.floor(s.x,s.z),s.foot);
-      const target=s.foot+(bike?1.62:1.71);
+      const target=s.foot+(recumbent?1.02:bike?1.62:1.71);
       this.eye=mix(this.eye,target,1-Math.exp(-12*delta));
     }
     if(blocked&&moved<.08*dt&&performance.now()>this.lastNotice){
@@ -115,20 +116,21 @@ export class Player {
     this.speed=dt?moved/dt:0;s.speed=this.speed;
     this.bob=mix(this.bob,clamp(this.speed*.49),1-Math.exp(-delta*steps*7));
     const stride=boost?1.38:.902;
-    if(!bike&&this.gait>stride&&this.speed>.25){
+    if(!wheeled&&this.gait>stride&&this.speed>.25){
       this.gait%=stride;this.audio.step(boost)
     }
-    this.tilt=mix(this.tilt,bike?-this.turn*clamp(this.speed/6)*.065:0,1-Math.exp(-dt*8));
+    this.tilt=mix(this.tilt,recumbent?-this.turn*clamp(this.speed/12)*.095:bike?-this.turn*clamp(this.speed/6)*.065:0,1-Math.exp(-dt*8));
     return moved
   }
   camera(cam,noMotion,zoom=1){
-    const s=this.state,phase=this.distance*Math.PI/.89,bike=s.mode==='bike';
+    const s=this.state,phase=this.distance*Math.PI/.89,bike=s.mode==='bike',recumbent=s.mode==='recumbent',wheeled=bike||recumbent;
     const b=noMotion?0:this.bob;
-    const sway=bike?0:Math.sin(phase)*.021*b;
-    const bob=bike?.008*Math.cos(phase*.76)*b:.029*Math.sin(phase*2)*b;
+    const sway=wheeled?0:Math.sin(phase)*.021*b;
+    const bob=recumbent?.005*Math.cos(phase*.76)*b:bike?.008*Math.cos(phase*.76)*b:.029*Math.sin(phase*2)*b;
     cam.position.set(s.x+Math.cos(s.yaw*RAD)*sway,this.eye+bob,s.z+Math.sin(s.yaw*RAD)*sway);
     cam.rotation.set(s.pitch*RAD,-s.yaw*RAD,noMotion?0:this.tilt,'YXZ');
-    const fov=(cam.aspect<.9?77:cam.aspect>2.1?59:64)+(bike?3:0)+(noMotion?0:clamp(this.speed-4,0,6)*.9);
+    const speedFov=noMotion?0:recumbent?clamp(this.speed-4,0,22)*.45:clamp(this.speed-4,0,6)*.9;
+    const fov=(cam.aspect<.9?77:cam.aspect>2.1?59:64)+(recumbent?5:bike?3:0)+speedFov;
     cam.fov=2*Math.atan(Math.tan(fov*RAD/2)/zoom)/RAD;
     // A longer focal length magnifies depth quantization along the
     // skyline. Preserve the close range of the normal walking view.

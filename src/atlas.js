@@ -1,7 +1,7 @@
 import {
   Armchair, Landmark, Trees, Sailboat, Castle, BookOpen, FlaskConical, Bell,
   Telescope, Flower2, Waves, TreePine, Coffee, Trophy, Camera, BusFront, ArrowRight, LocateFixed,
-  Check, Navigation, X, Plus, Minus, Route, Footprints, Bike, Maximize, List,
+  Check, Navigation, X, Plus, Minus, Route, Footprints, Bike, Gauge, Maximize, List,
   Map as MapIcon, Link2, createElement,
 } from 'lucide';
 import { Grid, RAD, TAU, clamp, dist, closest, inPolygon } from './geo.js';
@@ -24,6 +24,7 @@ const weight = {
   // path, arterial, side street, service, cycle, crossing, steps, rail, trail
   walk: [1, 1.55, 1.35, 1.25, 1, 1, 1.07, Infinity, 1],
   bike: [1.24, 1.4, 1.12, 1.2, 1, 1.15, 6, Infinity, 1.45],
+  recumbent: [1.24, 1.4, 1.12, 1.2, 1, 1.15, 6, Infinity, 1.45],
 };
 
 class Queue {
@@ -670,7 +671,7 @@ export class Atlas {
       }
       nav.exit=null;
     }
-    const ahead=state.mode==='bike'?13:7;
+    const ahead=state.mode==='walk'?7:13;
     const {points}=nav;
     let n=0;
     for (let i=1;i<Math.min(12,points.length);i++) {
@@ -761,12 +762,13 @@ export class Atlas {
       this.previewRoute=this.progress(state,this.preview);
     }
     const route=target ? this.directions : this.previewRoute;
-    const mode=state.mode==='bike'?'Bike':'Walk';
+    const mode=state.mode==='recumbent'?'Recumbent':state.mode==='bike'?'Bike':'Walk';
+    const modeIcon=state.mode==='recumbent'?Gauge:state.mode==='bike'?Bike:Footprints;
     const status=here?'You’re here':!route?.path.length ? meters(d)+' away' :
       target ? 'On route · '+meters(route.distance)+' left' : mode+' · '+meters(route.distance);
     this.card.querySelector('h3').textContent=place.name;
     this.card.querySelector('p').textContent=place.note;
-    this.card.querySelector('.atlas-distance').innerHTML=`${icon(state.mode==='bike'?Bike:Footprints,15)} ${status}`;
+    this.card.querySelector('.atlas-distance').innerHTML=`${icon(modeIcon,15)} ${status}`;
     this.action('route').innerHTML=target ? `${icon(X,17)} End route` : `${icon(Route,17)} Set route`;
     if (!here && !target && !route?.path.length) {
       this.action('route').textContent='No clear path';
@@ -1009,7 +1011,7 @@ export class Atlas {
     // filename, workspace preview location, or incidental search params.
     const dest=new URL(document.querySelector('meta[property="og:url"]')?.content || location.origin);
     dest.searchParams.set('start',place.id);
-    dest.searchParams.set('mode',this.state.mode==='bike'?'bike':'walk');
+    dest.searchParams.set('mode',this.state.mode==='recumbent'?'recumbent':this.state.mode==='bike'?'bike':'walk');
     this.clearLink();
     dest.searchParams.set('light',this.state.afternoon?'afternoon':'morning');
     const b=this.action('link'),status=this.card.querySelector('.atlas-distance');
