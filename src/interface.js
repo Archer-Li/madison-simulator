@@ -52,7 +52,7 @@ function controls(touch){
     ${line('Walk or ride to a point','Click the ground')}
     ${line('Free look','Double-click · Esc to release')}
     ${line('Move faster','Hold '+key('Shift'))}
-    ${line('Switch walk / bike / recumbent',key('1','2','3')+' or '+key('B'))}
+    ${line('Switch walk / bike / recumbent / kayak',key('1','2','3','4')+' or '+key('B'))}
     ${line('Bike brake / bell',key('Space')+' / '+key('R'))}
     ${line('Map / photo',key('M')+' / '+key('P'))}
     ${line('Focus / save a photo',key('L')+' / '+key('Enter'))}

@@ -66,9 +66,9 @@ export class Outdoors {
       this.px=s.x;this.pz=s.z;
     }
     let water=clamp(1-this.bankDist/89)**2;
-    if(this.world.deck(s.x,s.z))water=1;
+    if(this.world.deck(s.x,s.z)||s.mode==='kayak')water=1;
     const t=this.ctx.currentTime;
-    this.tracks.lake?.gain.setTargetAtTime(water*.673,t,.63);
+    this.tracks.lake?.gain.setTargetAtTime(water*(s.mode==='kayak'?.85:.673),t,.63);
     if(this.tracks.bike){
       const wheeled=s.mode==='bike'||s.mode==='recumbent';
       const maxSpeed=s.mode==='recumbent'?26.82:9;

@@ -213,6 +213,55 @@ export class Campus {
     }
     return null;
   }
+  onWater(x,z){
+    if(!this.water?.length)return false;
+    return inPolygon(this.water[0],x,z)&&this.altitude(x,z)<.08&&!this.deck(x,z)
+  }
+  collideWater(x,z,r=.62){
+    if(x<this.minX||z<this.minZ||x>this.maxX||z>this.maxZ)return 'boundary';
+    if(!this.water?.length||!inPolygon(this.water[0],x,z))return 'shore';
+    if(this.deck(x,z))return 'pier';
+    if(this.altitude(x,z)>=.08)return 'shore';
+    for(let i=0;i<8;i++){
+      const a=TAU*i/8,u=x+r*Math.cos(a),v=z+r*Math.sin(a);
+      if(this.deck(u,v))return 'pier';
+      if(!inPolygon(this.water[0],u,v)||this.altitude(u,v)>=.08)return 'shore';
+    }
+    for(const o of this.solid.get(x,z)){
+      if(o.type==='swimObject'&&!this.summerPiers)continue;
+      if(o.type==='building'){
+        if(inPolygon(o.rings,x,z))return 'shore';
+      }else if((x-o.x)**2+(z-o.z)**2<(r+o.r)**2)return o.type;
+    }
+    return null;
+  }
+  findWater(x,z,r=1.1){
+    if(!this.collideWater(x,z,r))return {x,z,yaw:null};
+    const bank=this.water?.[0]?.[0];
+    const seed=bank?closest(bank,x,z,true):{x:45.2,z:2.5};
+    for(let distR=2.2;distR<=60;distR+=2.2){
+      for(let i=0;i<24;i++){
+        const a=TAU*i/24,u=seed.x+distR*Math.cos(a),v=seed.z+distR*Math.sin(a);
+        if(!this.collideWater(u,v,r)){
+          const outYaw=(Math.atan2(u-seed.x,seed.z-v)/RAD+360)%360;
+          return {x:u,z:v,yaw:outYaw}
+        }
+      }
+    }
+    return {x:45.2,z:-18,yaw:345}
+  }
+  findLand(x,z,r=.42){
+    if(!this.collide(x,z,r))return {x,z};
+    const bank=this.water?.[0]?.[0];
+    const seed=bank?closest(bank,x,z,true):{x:41.15,z:30.75};
+    for(let distR=.6;distR<=45;distR+=1.1){
+      for(let i=0;i<24;i++){
+        const a=TAU*i/24,u=seed.x+distR*Math.cos(a),v=seed.z+distR*Math.sin(a);
+        if(!this.collide(u,v,r))return {x:u,z:v}
+      }
+    }
+    return {x:41.15,z:30.75}
+  }
   roadway(x,z){
     for(const r of this.street.get(x,z))if(r[0]!==5&&closest(r[4],x,z).dist<=r[1]*.5+.06)return r;
   }

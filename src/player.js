@@ -16,8 +16,17 @@ export class Player {
   }
   relocate(place){
     this.stop();
-    const s=this.state,w=this.world;
+    const s=this.state,w=this.world,kayak=s.mode==='kayak';
     let {x,z,yaw,pitch}=place;
+    if(kayak){
+      const spot=w.findWater(x,z);
+      x=spot.x;z=spot.z;
+      if(spot.yaw!==null)yaw=spot.yaw;
+      pitch=Math.min(pitch??-4,-3);
+      Object.assign(s,{x,z,yaw,pitch,speed:0,foot:0});
+      this.eye=.86;this.lastNotice=0;
+      return
+    }
     if(w.collide(x,z,.34)||bridgeBlocked(x,z,.34,place.foot)){
       // Find a clear approach if a tree or a piece of furniture is on the pin.
       find: for(let r=.38;r<11;r+=.36)for(let a=0;a<TAU;a+=.4){
@@ -29,6 +38,25 @@ export class Player {
     s.foot=bridgeFloor(x,z,w.floor(x,z),place.foot);
     this.eye=s.foot+(s.mode==='recumbent'?1.02:s.mode==='bike'?1.62:1.71);this.lastNotice=0
   }
+  launchWater(){
+    const s=this.state,w=this.world;
+    if(!w.collideWater(s.x,s.z,.62))return false;
+    const spot=w.findWater(s.x,s.z);
+    s.x=spot.x;s.z=spot.z;s.foot=0;
+    if(spot.yaw!==null)s.yaw=spot.yaw;
+    this.eye=.86;this.forward=this.side=this.turn=this.speed=s.speed=0;this.goal=null;
+    return true
+  }
+  landShore(){
+    const s=this.state,w=this.world;
+    if(!w.collide(s.x,s.z,.34))return false;
+    const spot=w.findLand(s.x,s.z);
+    s.x=spot.x;s.z=spot.z;
+    s.foot=bridgeFloor(s.x,s.z,w.floor(s.x,s.z));
+    this.eye=s.foot+(s.mode==='recumbent'?1.02:s.mode==='bike'?1.62:1.71);
+    this.forward=this.side=this.turn=this.speed=s.speed=0;this.goal=null;
+    return true
+  }
   turnView(dx,dy){
     const s=this.state;
     s.yaw=(s.yaw+dx+3600)%360;s.pitch=clamp(s.pitch+dy,-76,78);
@@ -38,8 +66,16 @@ export class Player {
     const ndc=new T.Vector3(x/innerWidth*2-1,1-y/innerHeight*2,.5);
     const d=ndc.unproject(camera).sub(camera.position).normalize(),p=camera.position;
     if(d.y>.1)return;
+    const kayak=this.state.mode==='kayak';
     for(let r=.45;r<95;r+=.26){
       const u=p.x+d.x*r,v=p.z+d.z*r;
+      if(kayak){
+        if(p.y+d.y*r<=.05){
+          if(this.world.collideWater(u,v,.62))return;
+          this.goal=[u,v];return this.goal
+        }
+        continue
+      }
       const deck=bridgeDeck(u,v);
       const floor=deck!==null&&p.y>deck?deck:this.world.floor(u,v);
       if(p.y+d.y*r<=floor+.075){
@@ -49,12 +85,12 @@ export class Player {
     }
   }
   tick(dt){
-    const s=this.state,w=this.world,bike=s.mode==='bike',recumbent=s.mode==='recumbent',wheeled=bike||recumbent,keys=this.keys;
+    const s=this.state,w=this.world,bike=s.mode==='bike',recumbent=s.mode==='recumbent',kayak=s.mode==='kayak',steerMode=bike||recumbent||kayak,keys=this.keys;
     const held=(...str)=>str.some(v=>keys.has(v))?1:0;
     let front=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')+this.pad[1];
     let side=held('KeyD')-held('KeyA')+this.pad[0];
     let turn=held('ArrowRight','KeyE')-held('ArrowLeft','KeyQ');
-    if(wheeled){turn+=side;side=0}
+    if(steerMode){turn+=side;side=0}
     if(front||side||turn)this.goal=null;
     if(this.goal){
       const [u,v]=this.goal,D=dist(s.x,s.z,u,v);
@@ -64,36 +100,35 @@ export class Player {
         turn=clamp(angle*3.4,-1,1);front=clamp(D*.56,.23,1)*Math.max(0,Math.cos(angle))
       }
     }
-    if(wheeled&&keys.has('Space'))front=0;
+    if(steerMode&&keys.has('Space'))front=0;
     const boost=held('ShiftLeft','ShiftRight')||this.stickBoost;
-    let top=recumbent?(boost?26.8224:17.8816):bike?(boost?9.74:6.52):(boost?4.54:2.23);
+    let top=kayak?(boost?6.7:4.2):recumbent?(boost?26.8224:17.8816):bike?(boost?9.74:6.52):(boost?4.54:2.23);
     const mag=Math.max(1,Math.hypot(front,side));
     front=front/mag;side=side/mag;
-    if(front<0)front*=recumbent?.18:bike?.39:.72;
+    if(front<0)front*=kayak?.45:recumbent?.18:bike?.39:.72;
     let moved=0,blocked=null;
     const steps=Math.max(1,Math.ceil(dt/.018),Math.ceil(Math.max(Math.hypot(this.forward,this.side),top)*dt/.15)),delta=dt/steps;
     for(let n=0;n<steps;n++){
-      const speed=recumbent?(keys.has('Space')?16:front?2.4:2.8):bike?(keys.has('Space')?15:front?3.18:3.63):12.4;
+      const speed=kayak?(keys.has('Space')?6.5:front?1.85:1.15):recumbent?(keys.has('Space')?16:front?2.4:2.8):bike?(keys.has('Space')?15:front?3.18:3.63):12.4;
       const k=1-Math.exp(-speed*delta);
       this.forward=mix(this.forward,front*top,k);
       this.side=mix(this.side,side*top,k);
-      this.turn=mix(this.turn,clamp(turn,-1,1),1-Math.exp(-15*delta));
-      const yawRate=recumbent?mix(95,42,clamp((Math.abs(this.forward)-6)/20)):bike?99:110;
+      this.turn=mix(this.turn,clamp(turn,-1,1),1-Math.exp(-(kayak?8:15)*delta));
+      const yawRate=kayak?78:recumbent?mix(95,42,clamp((Math.abs(this.forward)-6)/20)):bike?99:110;
       if(Math.abs(this.turn)>.0001)s.yaw=(s.yaw+delta*this.turn*yawRate+360)%360;
       s.pitch=clamp(s.pitch+delta*70*(held('PageUp')-held('PageDown')),-76,78);
       const sin=Math.sin(s.yaw*RAD),cos=Math.cos(s.yaw*RAD);
       const dx=(sin*this.forward+cos*this.side)*delta,dz=(-cos*this.forward+sin*this.side)*delta;
-      const r=recumbent?.33:bike?.302:.219;
+      const r=kayak?.62:recumbent?.33:bike?.302:.219;
       if(Math.abs(dx)+Math.abs(dz)>.00006){
         const x=s.x,z=s.z;
         const test=(u,v)=>{
-          const reason=w.collide(u,v,r)||(bridgeBlocked(u,v,r,s.foot)&&'bridge');
+          const reason=kayak?w.collideWater(u,v,r):(w.collide(u,v,r)||(bridgeBlocked(u,v,r,s.foot)&&'bridge'));
           if(reason){blocked=reason;return false}
           s.x=u;s.z=v;return true
         };
         if(!test(x+dx,z+dz)){
-          // Preserve tangential movement along oblique walls. Never snap
-          // through a collision or bridge a gap in the walkable shore.
+          // Preserve tangential movement along oblique walls or shorelines.
           let slid=false;
           for(const a of [.54,-.54,.98,-.98]){
             const c=Math.cos(a),t=Math.sin(a);
@@ -104,33 +139,45 @@ export class Player {
         moved+=dist(x,z,s.x,s.z)
       }
       // Track exact deck height independently of the camera's damped eye.
-      s.foot=bridgeFloor(s.x,s.z,w.floor(s.x,s.z),s.foot);
-      const target=s.foot+(recumbent?1.02:bike?1.62:1.71);
+      s.foot=kayak?0:bridgeFloor(s.x,s.z,w.floor(s.x,s.z),s.foot);
+      const target=kayak?.86:s.foot+(recumbent?1.02:bike?1.62:1.71);
       this.eye=mix(this.eye,target,1-Math.exp(-12*delta));
     }
     if(blocked&&moved<.08*dt&&performance.now()>this.lastNotice){
-      const words={lake:'Water’s edge · try a pier',boundary:'You’ve reached the edge of the campus tour',building:'Exterior tour · follow the path around',table:'Steer around the tables'};
+      const words={
+        lake:'Water’s edge · try a pier or switch to Kayak',
+        shore:'Lake Mendota only · switch to Walk or Bike for land',
+        pier:'Steer around the pier',
+        boundary:'You’ve reached the edge of the campus tour',
+        building:'Exterior tour · follow the path around',
+        table:'Steer around the tables'
+      };
       if(words[blocked]){this.notice(words[blocked]);this.lastNotice=performance.now()+5700}
     }
     this.distance+=moved;this.gait+=moved;
     this.speed=dt?moved/dt:0;s.speed=this.speed;
     this.bob=mix(this.bob,clamp(this.speed*.49),1-Math.exp(-delta*steps*7));
     const stride=boost?1.38:.902;
-    if(!wheeled&&this.gait>stride&&this.speed>.25){
+    if(!steerMode&&this.gait>stride&&this.speed>.25){
       this.gait%=stride;this.audio.step(boost)
     }
-    this.tilt=mix(this.tilt,recumbent?-this.turn*clamp(this.speed/12)*.095:bike?-this.turn*clamp(this.speed/6)*.065:0,1-Math.exp(-dt*8));
+    this.tilt=mix(this.tilt,kayak?-this.turn*clamp(this.speed/4)*.04:recumbent?-this.turn*clamp(this.speed/12)*.095:bike?-this.turn*clamp(this.speed/6)*.065:0,1-Math.exp(-dt*8));
     return moved
   }
   camera(cam,noMotion,zoom=1){
-    const s=this.state,phase=this.distance*Math.PI/.89,bike=s.mode==='bike',recumbent=s.mode==='recumbent',wheeled=bike||recumbent;
+    const s=this.state,phase=this.distance*Math.PI/.89,bike=s.mode==='bike',recumbent=s.mode==='recumbent',kayak=s.mode==='kayak',steerMode=bike||recumbent||kayak;
     const b=noMotion?0:this.bob;
-    const sway=wheeled?0:Math.sin(phase)*.021*b;
-    const bob=recumbent?.005*Math.cos(phase*.76)*b:bike?.008*Math.cos(phase*.76)*b:.029*Math.sin(phase*2)*b;
+    const t=performance.now()*.001;
+    const kSpeed=kayak?clamp(this.speed/6.7):0;
+    const wobble=kSpeed*kSpeed;
+    const sway=steerMode?0:Math.sin(phase)*.021*b;
+    const bob=kayak?(noMotion?0:(.016+.038*wobble)*Math.sin(t*(2.1+3.4*kSpeed))+(.010+.024*wobble)*Math.cos(t*(1.45+4.6*kSpeed))):recumbent?.005*Math.cos(phase*.76)*b:bike?.008*Math.cos(phase*.76)*b:.029*Math.sin(phase*2)*b;
+    const waveRoll=kayak&&!noMotion?(.012+.068*wobble)*Math.cos(t*(1.85+3.9*kSpeed))+(.028*wobble)*Math.sin(t*(5.2+3.1*kSpeed)):0;
+    const wavePitch=kayak&&!noMotion?(.008+.036*wobble)*Math.sin(t*(2.4+4.1*kSpeed)):0;
     cam.position.set(s.x+Math.cos(s.yaw*RAD)*sway,this.eye+bob,s.z+Math.sin(s.yaw*RAD)*sway);
-    cam.rotation.set(s.pitch*RAD,-s.yaw*RAD,noMotion?0:this.tilt,'YXZ');
+    cam.rotation.set(s.pitch*RAD+wavePitch,-s.yaw*RAD,noMotion?0:this.tilt+waveRoll,'YXZ');
     const speedFov=noMotion?0:recumbent?clamp(this.speed-4,0,22)*.45:clamp(this.speed-4,0,6)*.9;
-    const fov=(cam.aspect<.9?77:cam.aspect>2.1?59:64)+(recumbent?5:bike?3:0)+speedFov;
+    const fov=(cam.aspect<.9?77:cam.aspect>2.1?59:64)+(recumbent?5:bike?3:kayak?2:0)+speedFov;
     cam.fov=2*Math.atan(Math.tan(fov*RAD/2)/zoom)/RAD;
     // A longer focal length magnifies depth quantization along the
     // skyline. Preserve the close range of the normal walking view.

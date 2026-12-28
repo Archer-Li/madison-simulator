@@ -25,6 +25,7 @@ const weight = {
   walk: [1, 1.55, 1.35, 1.25, 1, 1, 1.07, Infinity, 1],
   bike: [1.24, 1.4, 1.12, 1.2, 1, 1.15, 6, Infinity, 1.45],
   recumbent: [1.24, 1.4, 1.12, 1.2, 1, 1.15, 6, Infinity, 1.45],
+  kayak: [1, 1.55, 1.35, 1.25, 1, 1, 1.07, Infinity, 1],
 };
 
 class Queue {
@@ -762,8 +763,8 @@ export class Atlas {
       this.previewRoute=this.progress(state,this.preview);
     }
     const route=target ? this.directions : this.previewRoute;
-    const mode=state.mode==='recumbent'?'Recumbent':state.mode==='bike'?'Bike':'Walk';
-    const modeIcon=state.mode==='recumbent'?Gauge:state.mode==='bike'?Bike:Footprints;
+    const mode=state.mode==='kayak'?'Kayak':state.mode==='recumbent'?'Recumbent':state.mode==='bike'?'Bike':'Walk';
+    const modeIcon=state.mode==='kayak'?Waves:state.mode==='recumbent'?Gauge:state.mode==='bike'?Bike:Footprints;
     const status=here?'You’re here':!route?.path.length ? meters(d)+' away' :
       target ? 'On route · '+meters(route.distance)+' left' : mode+' · '+meters(route.distance);
     this.card.querySelector('h3').textContent=place.name;
@@ -1011,7 +1012,7 @@ export class Atlas {
     // filename, workspace preview location, or incidental search params.
     const dest=new URL(document.querySelector('meta[property="og:url"]')?.content || location.origin);
     dest.searchParams.set('start',place.id);
-    dest.searchParams.set('mode',this.state.mode==='recumbent'?'recumbent':this.state.mode==='bike'?'bike':'walk');
+    dest.searchParams.set('mode',['walk','bike','recumbent','kayak'].includes(this.state.mode)?this.state.mode:'walk');
     this.clearLink();
     dest.searchParams.set('light',this.state.afternoon?'afternoon':'morning');
     const b=this.action('link'),status=this.card.querySelector('.atlas-distance');

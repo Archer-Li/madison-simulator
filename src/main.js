@@ -33,7 +33,7 @@ const settings={
   quality:requestQuality.get(link.get('quality'))??savedQuality
 };
 let origin=place(link.get('start'))||place(stored.origin)||PLACES[0];
-const MODES=['walk','bike','recumbent'];
+const MODES=['walk','bike','recumbent','kayak'];
 const isWheeled=m=>m==='bike'||m==='recumbent';
 const initialMode=MODES.includes(link.get('mode'))?link.get('mode'):stored.mode;
 const state={
@@ -78,20 +78,33 @@ function sound(){
   panel.querySelector('[data-do="sound"]')?.setAttribute('aria-checked',String(audio.enabled))
 }
 function mode(to){
-  const wheeled=isWheeled(to);
-  if(state.mode!==to){
+  const prev=state.mode,wheeled=isWheeled(to);
+  if(prev!==to){
     state.mode=to;
     if(player&&active()){
-      const front=player.forward;
-      player.forward=wheeled?front:Math.min(2.5,Math.max(-1.5,front));
-      player.side=0;player.turn=0;player.gait=0;
-      if(wheeled)audio.ring();
-      if(state.target)atlas.routeTo(state.target,state)
+      if(to==='kayak'){
+        cancelGuide();
+        if(state.target)target(null);
+        if(player.launchWater())toast('Launched onto Lake Mendota',2600,'Waves');
+        game.force=true
+      }else{
+        if(prev==='kayak'){
+          player.landShore();
+          game.force=true
+        }
+        const front=player.forward;
+        player.forward=wheeled?front:Math.min(2.5,Math.max(-1.5,front));
+        player.side=0;player.turn=0;player.gait=0;
+        if(wheeled)audio.ring();
+        if(state.target)atlas.routeTo(state.target,state)
+      }
     }
     persist()
   }
   for(const m of MODES)for(const b of all(`[data-do="${m}"]`))b.setAttribute('aria-pressed',String(m===to));
-  $('#speed').hidden=!wheeled;hud.classList.toggle('bike',wheeled)
+  $('#speed').hidden=to==='walk';
+  hud.classList.toggle('bike',wheeled||to==='kayak');
+  hud.classList.toggle('kayak',to==='kayak')
 }
 function unlock(){if(document.pointerLockElement)document.exitPointerLock?.()}
 function stop(){
@@ -397,7 +410,7 @@ function dispatch(what){
     case 'close':dismiss(false,true);break;
     case 'sound':audio.toggle();sound();persist();break;
     case 'full':full();break;
-    case 'walk':case 'bike':case 'recumbent':mode(what);break;
+    case 'walk':case 'bike':case 'recumbent':case 'kayak':mode(what);break;
     case 'map':openMap();break;
     case 'photo':photo();break;
     case 'focus':changeFocus();break;
@@ -463,11 +476,12 @@ window.addEventListener('keydown',e=>{
   if(key==='KeyP'&&active())return photo();
   if(view==='photo'){if(key==='Enter')save();if(key==='KeyL')changeFocus();return}
   if(key==='KeyH'||e.key==='?')return popup('help');
-  if(key==='Digit1'||key==='Digit2'||key==='Digit3'||key==='KeyB'){
+  if(key==='Digit1'||key==='Digit2'||key==='Digit3'||key==='Digit4'||key==='KeyB'){
     hintOff();
     if(key==='Digit1')mode('walk');
     else if(key==='Digit2')mode('bike');
     else if(key==='Digit3')mode('recumbent');
+    else if(key==='Digit4')mode('kayak');
     else mode(MODES[(MODES.indexOf(state.mode)+1)%MODES.length]);
     return
   }

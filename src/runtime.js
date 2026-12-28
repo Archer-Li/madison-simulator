@@ -18,6 +18,7 @@ import {CampusLife} from './life.js';
 import {Optics} from './optics.js';
 import {Bicycle} from './bicycle.js';
 import {Recumbent} from './recumbent.js';
+import {Kayak} from './kayak.js';
 import {Player} from './player.js';
 
 const phone=matchMedia('(pointer:coarse)').matches;
@@ -85,6 +86,7 @@ export class Runtime{
     this.bridge=new ParkBridge(this.scene,world,light);
     this.bike=new Bicycle(light);
     this.recumbent=new Recumbent(light);
+    this.kayak=new Kayak(light);
     this.ready=true;
     return this
   }
@@ -119,6 +121,7 @@ export class Runtime{
     this.apply();this.player.relocate(p);this.optics.temporal.reset();
     this.bike.raising=this.state.mode==='bike'?1:0;
     this.recumbent.raising=this.state.mode==='recumbent'?1:0;
+    this.kayak.raising=this.state.mode==='kayak'?1:0;
     this.handling=0
   }
   place(p){
@@ -193,6 +196,7 @@ export class Runtime{
     if(save&&q>0&&!this.software)this.optics.photograph(scene,camera,this.time);
     else this.optics.render(scene,camera,this.time,save&&!this.compact?2:q);
     this.bike.render(renderer,camera,player,dt,photo,this.settings.reduce);
-    this.recumbent.render(renderer,camera,player,dt,photo,this.settings.reduce)
+    this.recumbent.render(renderer,camera,player,dt,photo,this.settings.reduce);
+    this.kayak.render(renderer,camera,player,dt,photo,this.settings.reduce)
   }
 }
