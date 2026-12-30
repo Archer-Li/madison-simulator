@@ -5,7 +5,7 @@ import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
 import {Campus} from '../src/geo.js';
 import {Player} from '../src/player.js';
-import {HotdogVehicle,HOTDOG_IDLE_RETURN_MS} from '../src/hotdog-vehicle.js';
+import {HotdogVehicle,HOTDOG_IDLE_RETURN_MS,HOTDOG_SEATS} from '../src/hotdog-vehicle.js';
 import {HOTDOG_AUDIO_RANGE,HOTDOG_SPAWN,hotdogMix,synthesizeJingle,synthesizeHorn} from '../src/hotdog-audio.js';
 import {origin as fuguOrigin} from '../src/fugu-plan.js';
 import {MODES,sample,validSample,pose} from '../src/room-wire.js';
@@ -69,11 +69,18 @@ assert.equal(truck.frontPivots.length,2);
 assert(truck.near({x:HOTDOG_SPAWN.x+1.5,z:HOTDOG_SPAWN.z,mode:'walk'}));
 assert(!truck.near({x:HOTDOG_SPAWN.x+10,z:HOTDOG_SPAWN.z,mode:'walk'}));
 
-// When a remote player on the server is driving, nobody else can board.
+// When a remote player on the server is driving, another walker can ride as a passenger (not driver).
 truck.syncRemote([{id:'peer-2',mode:'hotdog',x:510,y:5.2,z:280,yaw:90,interior:0}],null);
 assert.equal(truck.occupiedBy,'peer-2');
 assert(!truck.near({x:510,z:280,mode:'walk'}),'Occupied server truck must not allow second driver');
+assert.equal(truck.nearRole({x:510,z:280,mode:'walk'}),'passenger','Walkers near occupied truck can ride as passenger');
 assert.equal(truck.pose.x,510);
+assert.equal(HOTDOG_SEATS.length,6,'Expected 6 captain chairs (driver + 5 passengers)');
+
+// Gullwing door toggles open/closed via Z key.
+assert.equal(truck.doorOpen,false);
+assert.equal(truck.toggleDoor(),true);
+assert.equal(truck.toggleDoor(),false);
 
 // When remote driver exits, truck remains parked at server coordinates and becomes boardable.
 truck.syncRemote([], [0, 51000, 28000, 520, 900]);
@@ -95,7 +102,7 @@ const cam=new T.PerspectiveCamera(65,16/9,.1,1000);
 
 player.camera(cam,true,1);
 const thirdDist=Math.hypot(cam.position.x-state.x,cam.position.z-state.z);
-assert(thirdDist>6.0&&thirdDist<8.2,'Expected third-person chase camera behind truck, got '+thirdDist);
+assert(thirdDist>=2.5&&thirdDist<8.2,'Expected third-person chase camera behind truck, got '+thirdDist);
 
 assert.equal(player.toggleHotdogView(),'first');
 player.camera(cam,true,1);

@@ -117,10 +117,9 @@ func (w *world) move(p *player, frame []int) bool {
 			w.hotdogDriver = p
 			w.hotdogIdleSince = time.Time{}
 			w.hotdog = hotdogState{driver: p.id, x: frame[1], z: frame[2], y: frame[3], yaw: frame[4]}
-		} else {
-			// Strictly one hot dog mobile per server: reject duplicate claims.
-			frame[5] = 0
 		}
+		// Additional players in mode 5 ride as passengers on the single server
+		// vehicle without overriding the sole driver's authoritative pose.
 	} else if w.hotdogDriver == p {
 		w.hotdogDriver = nil
 		w.hotdog.driver = 0

@@ -9,6 +9,7 @@ import {isAfloat,boatClearance} from './sailing-rules.js';
 import {sailingView} from './sailing-view.js';
 import {bridgeBlocked,bridgeDeck,bridgeFloor} from './park-bridge.js';
 import {deadEnd} from './dead-end.js';
+import {HOTDOG_SEATS} from './hotdog-vehicle.js';
 import {clamp,dist,mix,RAD,TAU,wrap} from './geo.js';
 
 // A safe seat can still face a bow stop, finger pier or the water. Keep
@@ -46,6 +47,8 @@ export class Player {
     this.recumbentTravel=0;
     this.hotdogTravel=0;
     this.hotdogView='third';
+    this.hotdogSeat=0;
+    this.hotdogPose=null;
     this.forward=this.side=this.stuck=0;this.pad=[0,0];this.stickBoost=false;
     this.goal=null;this.warnings={};this.touchDown();
     this.sail=new Sailing(this);
@@ -253,6 +256,15 @@ export class Player {
   }
   tick(dt,runOnFoot=false){
     if(this.state.mode==='sail')return this.sail.tick(dt);
+    if(this.state.mode==='hotdog'&&this.hotdogSeat>0){
+      // Riding as a passenger: truck pose drives position; passenger can look around freely.
+      const held=(...str)=>str.some(v=>this.keys.has(v))?1:0;
+      const turn=held('ArrowRight','KeyE')-held('ArrowLeft','KeyQ');
+      if(turn)this.state.yaw=(this.state.yaw+dt*turn*90+360)%360;
+      this.state.pitch=clamp(this.state.pitch+dt*70*(held('PageUp')-held('PageDown')),-76,78);
+      this.speed=this.state.speed=0;
+      return 0
+    }
     const s=this.state,w=this.world,bike=s.mode==='bike',recumbent=s.mode==='recumbent',kayak=s.mode==='kayak',hotdog=s.mode==='hotdog',steerMode=bike||recumbent||kayak||hotdog,keys=this.keys;
     const held=(...str)=>str.some(v=>keys.has(v))?1:0;
     let front=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')+this.pad[1];
@@ -356,16 +368,25 @@ export class Player {
     const s=this.state,phase=this.distance*Math.PI/.89,bike=s.mode==='bike',recumbent=s.mode==='recumbent',kayak=s.mode==='kayak',hotdog=s.mode==='hotdog',steerMode=bike||recumbent||kayak||hotdog;
     const b=noMotion?0:this.bob;
     if(hotdog){
-      const rad=s.yaw*RAD,sin=Math.sin(rad),cos=Math.cos(rad);
+      const seatIdx=clamp(this.hotdogSeat||0,0,HOTDOG_SEATS.length-1);
+      const seat=HOTDOG_SEATS[seatIdx];
+      const vehYaw=this.hotdogSeat>0&&this.hotdogPose?this.hotdogPose.yaw:s.yaw;
+      const rad=vehYaw*RAD,sin=Math.sin(rad),cos=Math.cos(rad);
       if(this.hotdogView==='first'){
-        // Driver seat inside panoramic bubble nose (-0.36, 1.72, -1.00).
-        const cx=s.x-.36*cos+1.00*sin,cz=s.z-.36*sin-1.00*cos;
+        // Seated in one of the 6 mustard/ketchup captain's chairs.
+        const [lx,ey,lz]=seat;
+        const cx=s.x+lx*cos-lz*sin,cz=s.z+lx*sin+lz*cos;
         const vib=noMotion?0:.004*Math.cos(phase*.76)*b;
-        cam.position.set(cx,s.foot+1.72+vib,cz);
-        cam.rotation.set(s.pitch*RAD,-rad,noMotion?0:this.tilt*.45,'YXZ');
+        cam.position.set(cx,s.foot+ey+vib,cz);
+        cam.rotation.set(s.pitch*RAD,-s.yaw*RAD,noMotion?0:this.tilt*.45,'YXZ');
       }else{
-        // Slightly wider chase camera to frame the full 5.3 m curved Wienermobile silhouette.
-        const back=7.2;
+        // Slightly wider chase camera to frame the full 5.3 m curved Wienermobile silhouette,
+        // pulling forward cleanly if backed close to a building wall.
+        let back=7.2;
+        for(let d=1.8;d<=7.2;d+=.45){
+          const tx=s.x-sin*d,tz=s.z+cos*d;
+          if(this.world.collide(tx,tz,.35)==='building'){back=Math.max(2.6,d-.55);break}
+        }
         const cx=s.x-sin*back,cz=s.z+cos*back;
         const pitchOff=clamp(-s.pitch,-20,35)*.05;
         const ground=this.world.floor(cx,cz);

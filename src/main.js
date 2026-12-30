@@ -451,34 +451,42 @@ hotdogBtn.addEventListener('click',()=>boardHotdog());
 function nearHotdog(){
   if(!game?.hotdog||game.interior||flying()||state.mode!=='walk'||player.raised||player.airborne||
     player.chair||game.fishing.busy||game.snack?.active||guide.active||
-    indoors.seat||!indoors.action.hidden)return false;
-  return game.hotdog.near(state,4.0);
+    indoors.seat||!indoors.action.hidden)return null;
+  return game.hotdog.nearRole(state,4.8);
 }
 function boardHotdog(){
-  if(view!=='game'||!nearHotdog())return false;
+  const role=nearHotdog();
+  if(view!=='game'||!role)return false;
   const pose=game.hotdog.pose;
   cancelGuide();
   player.stop();
-  state.x=pose.x;state.z=pose.z;state.yaw=pose.yaw;state.pitch=-6;
+  state.x=pose.x;state.z=pose.z;state.yaw=pose.yaw;state.pitch=-4;
   state.foot=game.world.floor(pose.x,pose.z);
-  player.hotdogView='third';
+  player.hotdogSeat=role==='driver'?0:game.hotdog.nextPassengerSeat();
+  player.hotdogPose=pose;
+  player.hotdogView=role==='driver'?'third':'first';
   mode('hotdog');
   game.force=true;
-  toast('Hot Dog Truck · C to switch view · Space for horn · Enter to exit',4200,'Utensils');
+  toast(role==='driver'
+    ?'Hot Dog Mobile · Z door · C view · Space horn · Enter exit'
+    :'Riding as Passenger · Z door · C view · Enter exit',4200,'Utensils');
   return true;
 }
 function exitHotdog(){
   if(view!=='game'||state.mode!=='hotdog')return false;
-  const rad=state.yaw*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad);
-  // Step out cleanly to the left, right, or rear of the parked truck.
-  const offsets=[[-1.45,0],[1.45,0],[0,2.25],[-1.8,-1.2],[1.8,-1.2]];
+  const pose=game.hotdog?.pose??state;
+  const rad=pose.yaw*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad);
+  // Prefer stepping out through the right-side gullwing door (+X), then fallbacks.
+  const offsets=[[1.75,.95],[-1.75,0],[0,3.2],[1.9,-1.2]];
   for(const [lx,lz] of offsets){
-    const u=state.x+lx*cos-lz*sin,v=state.z+lx*sin+lz*cos;
+    const u=pose.x+lx*cos-lz*sin,v=pose.z+lx*sin+lz*cos;
     if(!game.world.collide(u,v,.26)){
       state.x=u;state.z=v;state.foot=game.world.floor(u,v);
       break;
     }
   }
+  player.hotdogSeat=0;
+  player.hotdogPose=null;
   mode('walk');
   game.force=true;
   return true;
@@ -782,7 +790,12 @@ function telemetry(start=false){
   const room=indoors.update();
   const nearby=nearbyGame();
   for(const {id,button} of invitations)button.hidden=nearby!==id;
-  hotdogBtn.hidden=!!nearby||!nearHotdog();
+  const hdRole=nearby?null:nearHotdog();
+  hotdogBtn.hidden=!hdRole;
+  if(hdRole){
+    const label=hotdogBtn.querySelector('span');
+    if(label)label.textContent=hdRole==='driver'?'Drive Hot Dog Mobile':'Ride as Passenger';
+  }
   if(indoors.action.hidden)indoors.actions.classList.toggle('joint',nearby==='bowling'&&counters.near===sett);
   const name=counters?.near?.name||room||(player.chair?'Memorial Union Terrace':areaName(nearest,best));
   if(area!==name||start){area=name;$('#area').textContent=name}
@@ -1218,9 +1231,20 @@ window.addEventListener('keydown',e=>{
       if(nearby)playLocal(nearby);
       else doorway()
     }
+    if(key==='KeyZ'&&!flying()&&game?.hotdog&&!e.isComposing&&!e.target.isContentEditable&&!(e.target instanceof HTMLTextAreaElement)){
+      const pose=game.hotdog.pose;
+      if(state.mode==='hotdog'||(!game.interior&&dist(state.x,state.z,pose.x,pose.z)<=5.5)){
+        e.preventDefault();
+        const open=game.hotdog.toggleDoor();
+        activity();game.force=true;
+        toast(open?'Gullwing door opened (Z)':'Gullwing door closed (Z)',1800,'DoorOpen');
+        return
+      }
+    }
     if(key==='KeyC'&&state.mode==='hotdog'&&!flying()&&!e.isComposing&&!e.target.isContentEditable&&!(e.target instanceof HTMLTextAreaElement)){
       e.preventDefault();
       const v=player.toggleHotdogView();
+      activity();game.force=true;
       toast(v==='first'?'First-person cab view (C)':'Third-person view (C)',2200,'Camera');
       return
     }
