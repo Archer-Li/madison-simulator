@@ -555,13 +555,14 @@ export class HotdogVehicle{
     }
     if(peers){
       for(const peer of peers){
-        if(!peer||peer.interior||peer.mode!=='hotdog')continue;
+        const p=peer?.motion?.samples?.at(-1)??peer;
+        if(!p||p.interior||p.mode!=='hotdog')continue;
         const pid=String(peer.id??peer.peer??peer.seat??'remote');
         const isDriver=serverDriver?String(serverDriver)===pid:!this.occupiedBy;
         if(isDriver){
           this.occupiedBy=pid;
-          const y=Number.isFinite(peer.y)?peer.y:(this.world?this.world.floor(peer.x,peer.z):this.pose.y);
-          this.pose={x:peer.x,y,z:peer.z,yaw:peer.yaw};
+          const y=Number.isFinite(p.y)?p.y:(this.world?this.world.floor(p.x,p.z):this.pose.y);
+          this.pose={x:p.x,y,z:p.z,yaw:p.yaw};
           this.idleSince=null;
         }else if(this.passengerIds.length<HOTDOG_SEATS.length-1){
           this.passengerIds.push(pid);
@@ -595,7 +596,8 @@ export class HotdogVehicle{
       this.passengerIds=[];
       if(peers){
         for(const peer of peers){
-          if(peer&&!peer.interior&&peer.mode==='hotdog'&&this.passengerIds.length<HOTDOG_SEATS.length-1){
+          const p=peer?.motion?.samples?.at(-1)??peer;
+          if(p&&!p.interior&&p.mode==='hotdog'&&this.passengerIds.length<HOTDOG_SEATS.length-1){
             this.passengerIds.push(String(peer.id??peer.peer??'p'));
           }
         }
