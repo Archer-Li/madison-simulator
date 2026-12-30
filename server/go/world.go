@@ -19,12 +19,13 @@ const (
 	redGym   = 3
 	levelGap = 760 - 286 - 20 // cm
 
-	// Single hidden hot dog truck per server, initially parked behind Fugu.
-	hotdogMode     = 5
-	hotdogSpawnX   = 52674 // cm
-	hotdogSpawnZ   = 30153 // cm
-	hotdogSpawnY   = 542   // cm
-	hotdogSpawnYaw = 1360  // tenths of a degree
+	// Single hidden hot dog mobile per server, initially parked behind Fugu.
+	hotdogMode      = 5
+	hotdogSpawnX    = 52674 // cm
+	hotdogSpawnZ    = 30153 // cm
+	hotdogSpawnY    = 542   // cm
+	hotdogSpawnYaw  = 1360  // tenths of a degree
+	hotdogIdleLimit = 5 * time.Minute
 )
 
 type cell struct{ x, z, interior int }
@@ -63,8 +64,9 @@ type world struct {
 	nextID       int
 	players      map[*player]struct{}
 	chatWindow   [10]time.Time // expiration times for the last ten messages
-	hotdogDriver *player
-	hotdog       hotdogState
+	hotdogDriver    *player
+	hotdog          hotdogState
+	hotdogIdleSince time.Time
 }
 
 func (w *world) join(limit int) *player {
@@ -85,13 +87,20 @@ func (w *world) leave(p *player) {
 	if w.hotdogDriver == p {
 		w.hotdogDriver = nil
 		w.hotdog.driver = 0
+		w.hotdogIdleSince = time.Now()
 	}
 	delete(w.players, p)
 }
 
-func (w *world) ensureHotdog() {
+func (w *world) ensureHotdog(now time.Time) {
 	if w.hotdog.x == 0 && w.hotdog.z == 0 && w.hotdog.yaw == 0 {
 		w.hotdog = hotdogState{x: hotdogSpawnX, z: hotdogSpawnZ, y: hotdogSpawnY, yaw: hotdogSpawnYaw}
+		w.hotdogIdleSince = time.Time{}
+		return
+	}
+	if w.hotdogDriver == nil && !w.hotdogIdleSince.IsZero() && now.Sub(w.hotdogIdleSince) >= hotdogIdleLimit {
+		w.hotdog = hotdogState{x: hotdogSpawnX, z: hotdogSpawnZ, y: hotdogSpawnY, yaw: hotdogSpawnYaw}
+		w.hotdogIdleSince = time.Time{}
 	}
 }
 
@@ -101,18 +110,21 @@ func (w *world) move(p *player, frame []int) bool {
 	if frame[0] <= p.seq {
 		return false
 	}
-	w.ensureHotdog()
+	now := time.Now()
+	w.ensureHotdog(now)
 	if frame[5] == hotdogMode {
 		if w.hotdogDriver == nil || w.hotdogDriver == p {
 			w.hotdogDriver = p
+			w.hotdogIdleSince = time.Time{}
 			w.hotdog = hotdogState{driver: p.id, x: frame[1], z: frame[2], y: frame[3], yaw: frame[4]}
 		} else {
-			// Strictly one hot dog truck per server: reject duplicate claims.
+			// Strictly one hot dog mobile per server: reject duplicate claims.
 			frame[5] = 0
 		}
 	} else if w.hotdogDriver == p {
 		w.hotdogDriver = nil
 		w.hotdog.driver = 0
+		w.hotdogIdleSince = now
 	}
 	p.seq, p.x, p.z, p.y, p.interior = frame[0], frame[1], frame[2], frame[3], frame[8]
 	p.allowed = activityCeiling(frame)
@@ -306,7 +318,7 @@ func (w *world) broadcast(now time.Time) {
 		grid[c] = append(grid[c], p)
 		online++
 	}
-	w.ensureHotdog()
+	w.ensureHotdog(now)
 	hd := w.hotdog
 	scratch := make([]candidate, 0, online)
 	for p := range w.players {

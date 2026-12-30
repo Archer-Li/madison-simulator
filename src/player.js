@@ -358,18 +358,20 @@ export class Player {
     if(hotdog){
       const rad=s.yaw*RAD,sin=Math.sin(rad),cos=Math.cos(rad);
       if(this.hotdogView==='first'){
-        const cx=s.x-.38*cos+.58*sin,cz=s.z-.38*sin-.58*cos;
+        // Driver seat inside panoramic bubble nose (-0.36, 1.72, -1.00).
+        const cx=s.x-.36*cos+1.00*sin,cz=s.z-.36*sin-1.00*cos;
         const vib=noMotion?0:.004*Math.cos(phase*.76)*b;
-        cam.position.set(cx,s.foot+1.56+vib,cz);
+        cam.position.set(cx,s.foot+1.72+vib,cz);
         cam.rotation.set(s.pitch*RAD,-rad,noMotion?0:this.tilt*.45,'YXZ');
       }else{
-        const back=5.6;
+        // Slightly wider chase camera to frame the full 5.3 m curved Wienermobile silhouette.
+        const back=7.2;
         const cx=s.x-sin*back,cz=s.z+cos*back;
-        const pitchOff=clamp(-s.pitch,-20,35)*.045;
+        const pitchOff=clamp(-s.pitch,-20,35)*.05;
         const ground=this.world.floor(cx,cz);
-        const cy=Math.max(ground+.65,s.foot+2.75+pitchOff);
+        const cy=Math.max(ground+.75,s.foot+3.15+pitchOff);
         cam.position.set(cx,cy,cz);
-        cam.lookAt(s.x+sin*2.2,s.foot+1.48,s.z-cos*2.2);
+        cam.lookAt(s.x+sin*2.0,s.foot+1.58,s.z-cos*2.0);
       }
       const speedFov=noMotion?0:clamp(this.speed-4,0,14)*.42;
       const fov=(cam.aspect<.9?77:cam.aspect>2.1?59:66)+(this.hotdogView==='first'?4:2)+speedFov;

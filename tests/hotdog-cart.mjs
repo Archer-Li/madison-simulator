@@ -5,7 +5,7 @@ import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
 import {Campus} from '../src/geo.js';
 import {Player} from '../src/player.js';
-import {HotdogVehicle} from '../src/hotdog-vehicle.js';
+import {HotdogVehicle,HOTDOG_IDLE_RETURN_MS} from '../src/hotdog-vehicle.js';
 import {HOTDOG_AUDIO_RANGE,HOTDOG_SPAWN,hotdogMix,synthesizeJingle,synthesizeHorn} from '../src/hotdog-audio.js';
 import {origin as fuguOrigin} from '../src/fugu-plan.js';
 import {MODES,sample,validSample,pose} from '../src/room-wire.js';
@@ -80,6 +80,13 @@ truck.syncRemote([], [0, 51000, 28000, 520, 900]);
 assert.equal(truck.occupiedBy,null);
 assert(truck.near({x:511,z:280,mode:'walk'}));
 
+// 5-minute unattended auto-return brings parked truck back behind Fugu.
+assert.equal(HOTDOG_IDLE_RETURN_MS,5*60*1000);
+assert.equal(truck.checkIdleReturn(1000),false);
+assert.equal(truck.checkIdleReturn(1000+4*60*1000),false);
+assert.equal(truck.checkIdleReturn(1000+5*60*1000),true);
+assert(Math.hypot(truck.pose.x-HOTDOG_SPAWN.x,truck.pose.z-HOTDOG_SPAWN.z)<.01,'Expected auto-return to Fugu alley');
+
 // 5. Player driving physics, 3rd-person default, C-key 1st-person toggle, and Space horn non-braking.
 const state={x:HOTDOG_SPAWN.x,z:HOTDOG_SPAWN.z,yaw:HOTDOG_SPAWN.yaw,pitch:-6,foot:spawnY,mode:'hotdog',speed:0};
 const player=new Player(world,state,{step(){}},()=>{});
@@ -88,12 +95,12 @@ const cam=new T.PerspectiveCamera(65,16/9,.1,1000);
 
 player.camera(cam,true,1);
 const thirdDist=Math.hypot(cam.position.x-state.x,cam.position.z-state.z);
-assert(thirdDist>4.5&&thirdDist<6.5,'Expected third-person chase camera behind truck, got '+thirdDist);
+assert(thirdDist>6.0&&thirdDist<8.2,'Expected third-person chase camera behind truck, got '+thirdDist);
 
 assert.equal(player.toggleHotdogView(),'first');
 player.camera(cam,true,1);
 const firstDist=Math.hypot(cam.position.x-state.x,cam.position.z-state.z);
-assert(firstDist<1.2,'Expected first-person cab camera inside truck, got '+firstDist);
+assert(firstDist<1.5,'Expected first-person cab camera inside truck, got '+firstDist);
 truck.update(player,.016,false);
 assert.equal(truck.driver.visible,false,'Driver silhouette must hide in first-person cab view');
 
