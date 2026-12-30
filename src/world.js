@@ -146,7 +146,10 @@ export class World{
     if(ws?.readyState!==WebSocket.OPEN||ws.bufferedAmount>1024)return;
     const input=this.read(),{state,player,interior,paused,fishing,profile}=input;
     this.syncProfile(profile);
-    const frame=sample(++this.seq,state,player,interior,this.greeting,paused||document.hidden,false,fishing);
+    // Older world servers only accept modes 0..4 and drop the socket on mode 5.
+    // Wait until a snapshot advertises `hotdog` support before sending mode 5.
+    const wireState=!this.hotdogSupported&&state.mode==='hotdog'?{...state,mode:'walk'}:state;
+    const frame=sample(++this.seq,wireState,player,interior,this.greeting,paused||document.hidden,false,fishing);
     if(!validSample(frame))return;
     if(!this.previous||now-this.lastSend>=4000||frame.length!==this.previous.length||
       frame.some((n,i)=>i&&n!==this.previous[i])){
@@ -157,6 +160,7 @@ export class World{
   }
   receive({self,online,nearby,profiles,activities,hotdog}){
     this.hotdog=hotdog??null;
+    if(hotdog!==undefined)this.hotdogSupported=true;
     if(profiles&&!this.profile){
       this.profile=blankProfile;
       this.syncProfile(this.read().profile)
@@ -198,6 +202,7 @@ export class World{
       ws.close();this.socket=null
     }
     this.peers.clear();this.profile=this.activity=undefined;
+    this.hotdog=null;this.hotdogSupported=false;
     this.id=this.seat=undefined
   }
   retry(){
