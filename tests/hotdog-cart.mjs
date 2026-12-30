@@ -61,11 +61,13 @@ assert(horn.duration>1.2&&horn.duration<1.6,'Unexpected horn duration: '+horn.du
 let hPeak=0;for(const v of horn.getChannelData(0))hPeak=Math.max(hPeak,Math.abs(v));
 assert(hPeak>.7&&hPeak<=.98,'Unexpected horn peak: '+hPeak);
 
-// 4. HotdogVehicle 3D mesh + single-server occupancy sync.
+// 4. HotdogVehicle 3D mesh, translucent windshield glass, lazy/culled interior + single-server sync.
 const scene=new T.Scene();
 const truck=new HotdogVehicle(scene,world,{u:{}});
 assert.equal(truck.wheels.length,4);
 assert.equal(truck.frontPivots.length,2);
+assert(truck.windshield&&truck.windshield.material.transparent,'Expected translucent curved windshield glass');
+assert.equal(truck.interior,null,'Interior must be lazy-built only when inside or door open');
 assert(truck.near({x:HOTDOG_SPAWN.x+1.5,z:HOTDOG_SPAWN.z,mode:'walk'}));
 assert(!truck.near({x:HOTDOG_SPAWN.x+10,z:HOTDOG_SPAWN.z,mode:'walk'}));
 
@@ -110,10 +112,12 @@ const firstDist=Math.hypot(cam.position.x-state.x,cam.position.z-state.z);
 assert(firstDist<1.5,'Expected first-person cab camera inside truck, got '+firstDist);
 truck.update(player,.016,false);
 assert.equal(truck.driver.visible,false,'Driver silhouette must hide in first-person cab view');
+assert(truck.interior&&truck.interior.visible,'Interior must render in first-person cab view');
 
 assert.equal(player.toggleHotdogView(),'third');
 truck.update(player,.016,false);
 assert.equal(truck.driver.visible,true,'Driver silhouette must show in third-person view');
+assert.equal(truck.interior.visible,false,'Interior must cull when outside with door closed');
 
 // Driving forward while pressing Space (horn) still accelerates smoothly.
 player.keys.add('KeyW');
