@@ -18,6 +18,13 @@ const (
 	// src/indoor-level.js using the elevations in src/redgym-plan.js.
 	redGym   = 3
 	levelGap = 760 - 286 - 20 // cm
+
+	// Single hidden hot dog truck per server, initially parked behind Fugu.
+	hotdogMode     = 5
+	hotdogSpawnX   = 52674 // cm
+	hotdogSpawnZ   = 30153 // cm
+	hotdogSpawnY   = 542   // cm
+	hotdogSpawnYaw = 1360  // tenths of a degree
 )
 
 type cell struct{ x, z, interior int }
@@ -26,9 +33,14 @@ type stamp struct {
 	profile  *profile // immutable, nil for the seat's default
 	activity uint16
 }
+type hotdogState struct {
+	driver int
+	x, z, y, yaw int
+}
 type view struct {
 	online int
 	custom bool
+	hotdog hotdogState
 	nearby [nearbyLimit]stamp
 }
 
@@ -46,11 +58,13 @@ type player struct {
 }
 
 type world struct {
-	diag       diagnostics
-	mu         sync.Mutex
-	nextID     int
-	players    map[*player]struct{}
-	chatWindow [10]time.Time // expiration times for the last ten messages
+	diag         diagnostics
+	mu           sync.Mutex
+	nextID       int
+	players      map[*player]struct{}
+	chatWindow   [10]time.Time // expiration times for the last ten messages
+	hotdogDriver *player
+	hotdog       hotdogState
 }
 
 func (w *world) join(limit int) *player {
@@ -68,7 +82,17 @@ func (w *world) join(limit int) *player {
 func (w *world) leave(p *player) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.hotdogDriver == p {
+		w.hotdogDriver = nil
+		w.hotdog.driver = 0
+	}
 	delete(w.players, p)
+}
+
+func (w *world) ensureHotdog() {
+	if w.hotdog.x == 0 && w.hotdog.z == 0 && w.hotdog.yaw == 0 {
+		w.hotdog = hotdogState{x: hotdogSpawnX, z: hotdogSpawnZ, y: hotdogSpawnY, yaw: hotdogSpawnYaw}
+	}
 }
 
 func (w *world) move(p *player, frame []int) bool {
@@ -76,6 +100,19 @@ func (w *world) move(p *player, frame []int) bool {
 	defer w.mu.Unlock()
 	if frame[0] <= p.seq {
 		return false
+	}
+	w.ensureHotdog()
+	if frame[5] == hotdogMode {
+		if w.hotdogDriver == nil || w.hotdogDriver == p {
+			w.hotdogDriver = p
+			w.hotdog = hotdogState{driver: p.id, x: frame[1], z: frame[2], y: frame[3], yaw: frame[4]}
+		} else {
+			// Strictly one hot dog truck per server: reject duplicate claims.
+			frame[5] = 0
+		}
+	} else if w.hotdogDriver == p {
+		w.hotdogDriver = nil
+		w.hotdog.driver = 0
 	}
 	p.seq, p.x, p.z, p.y, p.interior = frame[0], frame[1], frame[2], frame[3], frame[8]
 	p.allowed = activityCeiling(frame)
@@ -153,12 +190,12 @@ func (v *view) stampAt(slot, id int) stamp {
 	return stamp{}
 }
 
-func (p *player) publish(now time.Time, online int, nearby []candidate) {
+func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdogState) {
 	if len(p.out) != 0 {
 		return // Keep the last queued view for the next attempt.
 	}
-	v := view{online: online}
-	size := 72
+	v := view{online: online, hotdog: hd}
+	size := 120
 	for i, c := range nearby {
 		q := c.peer
 		v.nearby[i] = q.stamp
@@ -207,6 +244,17 @@ func (p *player) publish(now time.Time, online int, nearby []candidate) {
 		}
 		b = append(b, q.row...)
 	}
+	b = append(b, ']')
+	b = append(b, `,"hotdog":[`...)
+	b = strconv.AppendInt(b, int64(hd.driver), 10)
+	b = append(b, ',')
+	b = strconv.AppendInt(b, int64(hd.x), 10)
+	b = append(b, ',')
+	b = strconv.AppendInt(b, int64(hd.z), 10)
+	b = append(b, ',')
+	b = strconv.AppendInt(b, int64(hd.y), 10)
+	b = append(b, ',')
+	b = strconv.AppendInt(b, int64(hd.yaw), 10)
 	b = append(b, ']')
 	if profiles {
 		b = append(b, `,"profiles":{`...)
@@ -258,10 +306,12 @@ func (w *world) broadcast(now time.Time) {
 		grid[c] = append(grid[c], p)
 		online++
 	}
+	w.ensureHotdog()
+	hd := w.hotdog
 	scratch := make([]candidate, 0, online)
 	for p := range w.players {
 		if p.seq != 0 {
-			p.publish(now, online, p.nearest(grid, scratch))
+			p.publish(now, online, p.nearest(grid, scratch), hd)
 		}
 	}
 	w.mu.Unlock()

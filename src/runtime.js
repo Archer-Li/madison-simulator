@@ -27,6 +27,7 @@ import {Optics} from './optics.js';
 import {Bicycle} from './bicycle.js';
 import {Recumbent} from './recumbent.js';
 import {Kayak} from './kayak.js';
+import {HotdogVehicle} from './hotdog-vehicle.js';
 import {isAfloat} from './sailing-rules.js';
 import {updateSailing} from './sailing-scene.js';
 import {SailingBoat} from './sailing-boat.js';
@@ -155,6 +156,7 @@ export class Runtime{
     await breathe();
     this.recumbent=new Recumbent(light);
     this.kayak=new Kayak(light);
+    this.hotdog=new HotdogVehicle(this.scene,this.world,light);
     this.optics.reflections.boat=this.kayak
   }
   prepareLake(predict=false){
@@ -366,7 +368,8 @@ export class Runtime{
     const changed=this.stream.step(x,z,settle||(force&&!primed),camera);
     // Sailing uses the world camera. Never draw an outgoing cockpit
     // overlay across the dinghy, even on an immediate B-key switch.
-    if(this.state.mode==='sail')this.kayak.raising=this.recumbent.raising=this.bike.raising=0;
+    if(this.state.mode==='sail'||this.state.mode==='hotdog')this.kayak.raising=this.recumbent.raising=this.bike.raising=0;
+    this.hotdog?.update(player,dt,!this.outdoors,this.friends?.room?.peers?.values(),this.friends?.room?.hotdog);
     for(const ride of [this.bike,this.recumbent,this.kayak])ride.wear(this.character);
     const hideCockpit=photo||flying||this.pilot.dancing;
     const showBoat=this.kayak.preparePose(camera,player,dt,hideCockpit,this.settings.reduce);

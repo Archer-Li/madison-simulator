@@ -3,7 +3,7 @@
 export const ROOM_SIZE=4;
 export const TIMEOUT=30_000;
 export const ROOM_PATH='/api/lakeside/v1';
-export const MODES=['walk','bike','recumbent','kayak','sail'];
+export const MODES=['walk','bike','recumbent','kayak','sail','hotdog'];
 export const ALPHABET='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const CODE=/^[2-9A-HJ-NP-Z]{16}$/;
 export const PEER=/^[0-9a-f]{24}$/;
@@ -24,7 +24,7 @@ export const cleanCode=s=>String(s).toUpperCase().replace(/[\s-]/g,'');
 // level) and the rod's angle and tension.
 const limits=[
   [1,2147483647],[-358400,179200],[-179200,128000],[-400,22000],
-  [0,3599],[0,4],[-3500,3500],[-3500,3500],[0,31],[0,255],[0,1],[0,1],[0,2]
+  [0,3599],[0,5],[-3500,3500],[-3500,3500],[0,31],[0,255],[0,1],[0,1],[0,2]
 ];
 const variants=[[],[[-155,155],[-38,38],[-100,100],[0,100],[-100,100]],
   [[-9500,9500],[-9500,9500],[-4500,5000],[-180,180],[0,100]]];

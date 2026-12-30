@@ -44,9 +44,14 @@ export function worldIdentity(seat){
   return {...bird,name:bird.name+' '+seat}
 }
 const positive=n=>Number.isSafeInteger(n)&&n>0;
-function validSnapshot({self,online,nearby,profiles,activities}){
+function validHotdog(v){
+  return v===undefined||(Array.isArray(v)&&v.length===5&&v.every(n=>Number.isInteger(n))&&
+    v[0]>=0&&v[1]>=-358400&&v[1]<=179200&&v[2]>=-179200&&v[2]<=128000&&
+    v[3]>=-400&&v[3]<=22000&&v[4]>=0&&v[4]<=3599)
+}
+function validSnapshot({self,online,nearby,profiles,activities,hotdog}){
   if(!positive(self)||!positive(online)||!Array.isArray(nearby)||
-    nearby.length>WORLD_NEARBY||nearby.length>=online)return false;
+    nearby.length>WORLD_NEARBY||nearby.length>=online||!validHotdog(hotdog))return false;
   const seen=new Set([self]);
   for(const row of nearby){
     if(!Array.isArray(row)||row.length!==2||!positive(row[0])||seen.has(row[0])||
@@ -150,7 +155,8 @@ export class World{
     }
     this.syncActivity(input,frame,now)
   }
-  receive({self,online,nearby,profiles,activities}){
+  receive({self,online,nearby,profiles,activities,hotdog}){
+    this.hotdog=hotdog??null;
     if(profiles&&!this.profile){
       this.profile=blankProfile;
       this.syncProfile(this.read().profile)
