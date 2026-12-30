@@ -8,7 +8,7 @@ import {Player} from '../src/player.js';
 import {HotdogVehicle,HOTDOG_IDLE_RETURN_MS,HOTDOG_SEATS} from '../src/hotdog-vehicle.js';
 import {HOTDOG_AUDIO_RANGE,HOTDOG_SPAWN,hotdogMix,synthesizeJingle,synthesizeHorn} from '../src/hotdog-audio.js';
 import {origin as fuguOrigin} from '../src/fugu-plan.js';
-import {MODES,sample,validSample,pose} from '../src/room-wire.js';
+import {MODES,WIRE_MODES,sample,validSample,pose} from '../src/room-wire.js';
 
 const file=k=>gunzipSync(readFileSync(new URL('../public/world/'+k+'.gz',import.meta.url)));
 const height=file('height');
@@ -125,8 +125,9 @@ player.keys.add('Space');
 for(let i=0;i<20;i++)player.tick(.05);
 assert(player.hotdogTravel>1,'Expected hot dog truck to drive forward smoothly');
 
-// 6. Wire protocol supports mode=5 ('hotdog') cleanly.
-assert.equal(MODES[5],'hotdog');
+// 6. Wire protocol supports hidden mode=5 ('hotdog') while keeping public MODES unchanged.
+assert(!MODES.includes('hotdog'),'Hotdog must stay hidden from public MODES');
+assert.equal(WIRE_MODES[5],'hotdog');
 const frame=sample(1,state,player,0,0,false,false,null);
 assert.equal(frame[5],5);
 assert(validSample(frame),'Hotdog mode frame must pass validSample');
