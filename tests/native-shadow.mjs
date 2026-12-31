@@ -1,9 +1,27 @@
 // Regression for opaque tree cards and dropped per-vehicle shadow rays.
 // Exercise both GPU vertex layouts, including depth -> eye promotion.
 import assert from 'node:assert/strict';
-import {BufferGeometry,Float32BufferAttribute,DataUtils} from 'three';
+import {BufferGeometry,Float32BufferAttribute,DataUtils,Group} from 'three';
 import {MeshCache} from '../src/native-mesh.js';
 import {depthKind,classify} from '../src/native-surface.js';
+
+import {terraceWells} from '../src/terrace-wells.js';
+import {Batch} from '../src/mesh.js';
+
+// Do not send the three casting parameters to the generic RGB shader.
+{
+  const scene=new Group();
+  const treesGrid={near:()=>[[34.2,28],[47.8,28]]};
+  terraceWells(scene,{treesGrid,altitude:()=>3},{u:{}},new Batch());
+  const [grate]=scene.children;
+  const {material:m,geometry:g}=grate;
+  assert(Math.abs(g.attributes.tint.getY(0)-.991)<1e-5);
+  assert.equal(classify(m,g,grate).kind,29);
+  assert.equal(classify(m,g,{}).kind,0);
+  assert.equal(classify(m,g,{name:'Limestone coping and mulched beds'}).kind,26);
+  assert.equal(classify(m,g,{name:'Granite seating steps and level promenades'}).kind,27);
+  m.dispose();g.dispose()
+}
 
 const light={armoryDepth:{colorWrite:false}};
 const tree={colorWrite:false,uniforms:{trees:{},shoots:{}}};

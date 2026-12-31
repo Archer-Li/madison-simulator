@@ -26,6 +26,7 @@ export function classify(material,geometry,object){
      object.name==='Dinghy ripple and contact shade'||
      object.name==='Rain streaks'||(!material.depthWrite&&material.side===1&&u.skyDome&&!a.tint))return {skip:true};
   const kind=(material.userData?.raySurface==='enamel'||material.userData?.terraceEnamel)?24:u.notices?25:object.name==='Hearths'?11:
+    object.name==='Terrace tree wells and cast iron grates'?29:
     object.name==='Limestone coping and mulched beds'?26:
     object.name==='Granite seating steps and level promenades'?27:u.campusSignals?28:a.spot?15:object.name==='Terrace table and foot contacts'?16:
     object.name==='Soft interior contacts'?17:object.name==='Madison curbs and streetwork'?19:a.footprint?18:u.groundMap?1:u.tufts?2:u.nature?20:u.florets?21:u.trees?3:u.crowns?4:u.woods?5:
@@ -437,6 +438,9 @@ fn vehicleShade(i:Vary)->vec4f{
   // The campus framebuffer blends in linear space.
   return vec4f(vec3f(.001,.001,.0016),coverage*(2.-coverage));
 }
+fn wellFill(d:f32,px:f32)->f32{
+  return 1.-smoothstep(-px,px,d);
+}
 override surfaceKind:i32 = -1;
 fn surface(i:Vary,front:bool)->vec4f {
   let k=select(i32(obj.params.x),surfaceKind,surfaceKind>=0);
@@ -689,6 +693,40 @@ fn surface(i:Vary,front:bool)->vec4f {
       if(id== -1||id== -8||id== -13||id== -19){opacity=.31;}
       opacity*=obj.ride.z;
     }
+  }else if(k==29){
+    // terrace-wells.js stores the root opening, frame half-width and
+    // individual casting age in tint. Only the UVs are local metres.
+    let root=i.tint.x;
+    let width=i.tint.y;
+    let q=abs(uv);
+    let r=length(uv);
+    let cut=r-root;
+    let edge=width-max(q.x,q.y);
+    let corner=length(q-(width-.074));
+    let px=max(.00045,.42*length(fwidth(uv)));
+    let near=1.-smoothstep(.008,.033,px);
+    let angle=atan2(uv.y,uv.x+.00001);
+    let spoke=abs(fract(angle*12.732395)-.5)*.07854*r;
+    let row=abs(cut-(width-root)*.5);
+    let opening=max(.051-cut,max(.067-edge,max(.018-row,.076-corner)));
+    let slot=length(vec2f(spoke,max(0.,opening)))-.0107;
+    let seam=min(abs(edge-.032)-.004,min(abs(cut-.026)-.003,min(q.x,q.y)-.0036));
+    let vent=mix(.233*wellFill(opening,px),wellFill(slot,px),near);
+    let bolt=wellFill(corner-.017,px);
+    let socket=wellFill(corner-.025,px)-bolt;
+    let shade=max(max(vent,wellFill(seam,px)*near),max(socket,wellFill(edge-.013,px)));
+    let wear=.57*wellFill(abs(slot)-.005,px)*near+.423*wellFill(abs(cut-.012)-.007,px)+.76*bolt;
+    let grain=paletteAt(31,point.xz*1.961+point.y*.458).rgb;
+    let soil=textureSample(closeUp,repeating,point.xz*1.28,4);
+    let rust=smoothstep(.17,.86,grain.r*.64+soil.a*.38+i.tint.z*.34);
+    let iron=mix(vec3f(.267,.245,.212),vec3f(.514,.328,.217),rust)*(.724+.536*grain.g);
+    let patina=mix(iron,vec3f(.526,.479,.403),wear);
+    let grate=mix(patina,vec3f(.083,.062,.045),shade);
+    let dirt=wellFill(cut,px);
+    let ao=(.614+.386*smoothstep(.306,root,r))*(.536+.464*smoothstep(0.,.059,-cut));
+    color=mix(grate,soil.rgb*vec3f(.868,.761,.656)*ao,dirt);
+    rough=mix(.591+rust*.247-.217*wear,.96,dirt);
+    n=microNormal(i,n,point.xz*1.28,20,dirt*(1.-smoothstep(8.,26.,dist))*.926).xyz;
   }else if(k==27){
     let p=point.xz;
     if(id==3){
