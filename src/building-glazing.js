@@ -278,8 +278,10 @@ vec3 glassColor(vec3 n,vec3 V,vec2 uv,float seed,float detail,float height,float
     room=paneBlend(room,cloth,blind*.96);
   }
   bool retail=style==1.||style>=11.||((id==-14.||id==-1.)&&abs(shop)>.5);
-  vec3 lamp=retail?vec3(.88,.715,.502):litRoom(seed);
-  nightGlow=lamp*(.32+1.7*dot(room,vec3(.4,.5,.1)))*(1.-.35*blind);
+  // Tenant plates already carry the lights and their colour. Preserve the
+  // shelves and dark frames instead of adding another white lamp over them.
+  vec3 lamp=retail?room*vec3(.56,.495,.39):litRoom(seed)*(.32+1.7*dot(room,vec3(.4,.5,.1)));
+  nightGlow=lamp*(1.-.35*blind);
   // Two panes of glass over a dark room. Work in approximate linear light
   // here because adding sky and room in display space washes out both.
   float grazing=pow(1.-facing,4.);
@@ -338,6 +340,7 @@ bool windowSurface(float id,vec3 n,vec3 V,float detail,out vec3 color){
     float highlight=smoothstep(.0,width,min(dEdge.x,dEdge.y));
     frame*=.949+.117*highlight;
     field*=1.-.194*lip;
+    nightGlow*=1.-bar;
     color=paneBlend(field,litAt(frame,n,frameExposure(vP,n,bar,.88),vP),bar*.973);
   }
   return true;
