@@ -1,6 +1,8 @@
 # Desktop WebGL 2 and WebGPU comparison
 
-## Isolated backends in the same build
+[Latest ten-view results and visual checks](campus-quality.md) include night, shop interiors, rain, snow and the garden pond.
+
+## Earlier five-view baseline
 
 Run `node scripts/build-backend-benchmark.mjs` from the project root. Serve `dist-benchmark` on localhost or HTTPS. Open `compare.html?renderer=webgl2` and `compare.html?renderer=webgpu` one at a time. Select **Play solo**, then **Run five views**. Keep the tab in front. Repeat in reverse order. Use a fresh page for each run.
 
