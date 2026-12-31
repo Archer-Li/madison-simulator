@@ -87,7 +87,7 @@ function auditBuild(){
 
 async function smoke(browser,backend){
   const server=await preview({mode:'lab',build:{outDir:output},preview:{host:'127.0.0.1',port:0}});
-  const page=await browser.newPage({viewport:{width:670,height:400}});
+  const page=await browser.newPage({viewport:{width:670,height:400},hasTouch:process.env.COMPACT==='1'});
   const errors=[];
   page.on('pageerror',e=>{errors.push(e.message);console.error(e)});
   page.on('console',m=>{
@@ -116,6 +116,9 @@ async function smoke(browser,backend){
       await page.keyboard.press('Shift+KeyP');
       await page.waitForSelector('#perf-hud:visible');
       assert(await page.evaluate(()=>__lightLab.game.perf.active));
+      await page.keyboard.press('Shift+KeyP');
+      await page.keyboard.press('Shift+KeyP');
+      assert(!await page.evaluate(()=>__lightLab.game.perf.active));
     }
     await page.keyboard.press('Alt+KeyF');
     assert(await page.evaluate(()=>madison.here().frozen));
@@ -162,21 +165,32 @@ async function smoke(browser,backend){
     console.log('Channel sums',signals);
     assert(new Set(signals.map(pair=>pair[1])).size>=4);
     assert(signals.filter(([id])=>[11,12,49,64,65,66].includes(id)).every(([,sum])=>sum>0));
-    const sample=await page.evaluate(async()=>{
+    // A long-distance jump streams a second district. Finish pending frame
+    // work before each transition, including on the software test renderer.
+    const weather=await page.evaluate(async()=>{
+      madison.view(0);
+      await new Promise(requestAnimationFrame);
       const baseline=__lightLab.game.outlook;
       await madison.command('rain');
       const rain=__lightLab.game.outlook.falling;
       await madison.command('reset');
       const restored=__lightLab.game.outlook===baseline;
+      return {rain,restored}
+    });
+    console.log('Weather',weather);
+    assert.equal(weather.rain,'rain');
+    assert(weather.restored);
+    const sample=await page.evaluate(async()=>{
+      await new Promise(requestAnimationFrame);
       const jump=await madison.go('r18c21/W',{view:62,freeze:true});
+      await new Promise(requestAnimationFrame);
       madison.step();
       const stats=madison.stats();
       madison.view(0);madison.freeze(false);
-      return {rain,restored,jump,stats}
+      return {jump,stats}
     });
-    console.log('Weather, jump, single frame',sample);
-    assert.equal(sample.rain,'rain');
-    assert(sample.restored&&sample.jump.frozen);
+    console.log('Jump, single frame',sample);
+    assert(sample.jump.frozen);
     assert.equal(sample.jump.view,62);
     assert.equal(sample.jump.yaw,270);
     assert.deepEqual(errors,[])
