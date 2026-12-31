@@ -159,9 +159,13 @@ export class Campus {
     weeksTrees(this.trees);
     loftsTrees(this.trees);
     ecbTrees(this.trees);
-    // Keep the surveyed trees clear of the two crossing approaches before indexing.
-    for(const [x,z,height,X,Z] of [[-1223,405,11.8,-1222.1,408.8],[-1128,1009,10.2,-1128,1008]]){
-      const t=this.trees.find(t=>t[0]===x&&t[1]===z&&t[2]===height&&!t[3]);
+    // Keep the two crossing approaches and the south wall of the VA
+    // parking ramp clear. Adjust the planting before any spatial index.
+    for(const [x,z,height,pine,X,Z] of [
+      [-1223,405,11.8,0,-1222.1,408.8],[-1128,1009,10.2,0,-1128,1008],
+      [-2707,326,14.7,1,-2707,330]
+    ]){
+      const t=this.trees.find(t=>t[0]===x&&t[1]===z&&t[2]===height&&t[3]===pine);
       if(t){t[0]=X;t[1]=Z}
     }
     yield;
