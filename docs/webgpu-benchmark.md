@@ -10,6 +10,30 @@ The route covers the Terrace, Lakeshore, Bascom, State Street and Lake Mendota. 
 
 For regression tests set `CHROME` to a WebGPU-capable Chromium executable. Run `node tests/gpu-runtime.mjs`, `node tests/native-motorcycle.mjs` and `node tests/native-activities.mjs`. The activity comparison uses controlled backgrounds. The motorcycle test exercises the full campus.
 
+### Desktop Chrome results · 2026-12-31
+
+[All 80 sample windows](webgpu-isolated.csv) passed the context, target, foreground and frame checks. Each row below averages five views across two runs with reversed backend order. Intervals are the median of per-window P95 values in milliseconds (WebGL 2 / WebGPU).
+
+| Branch | Resolution | WebGL 2 FPS | WebGPU FPS | Change | P95 intervals |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Staging | 1080p | 119.99 | 120.00 | ~0% | 9.30 / 9.30 |
+| Staging | 4K | 98.24 | 119.83 | +22.0% | 12.10 / 9.30 |
+| V22 | 1080p | 120.00 | 113.03 | −5.8% | 9.60 / 10.30 |
+| V22 | 4K | 92.61 | 107.80 | +16.4% | 12.80 / 11.55 |
+
+| 4K | WebGL 2 FPS | WebGPU FPS | Change |
+| --- | ---: | ---: | ---: |
+| Staging · run 1 | 102.57 | 119.69 | +16.7% |
+| Staging · run 2 | 93.91 | 119.97 | +27.7% |
+| V22 · run 1 | 92.88 | 108.14 | +16.4% |
+| V22 · run 2 | 92.33 | 107.46 | +16.4% |
+
+Staging ran WebGPU first in run 1. V22 ran WebGL 2 first. A title-screen start failed the frame-counter check before producing any samples and was restarted. The first V22 page footer incorrectly displayed six seconds. The loop measured five seconds in both runs. The CSV lists actual durations.
+
+Each backend pair used one QA bundle. Run 2 used staging [5aa5e9b](https://github.com/odysa/madverse/commit/5aa5e9b80aa7943027e890ba2c2c2988958a50d8) and V22 [e18ad3d](https://github.com/odysa/madverse/commit/e18ad3d3afdd2980ee5f362133dfaa8f5a086798). Run 1 preceded cleanup of unused packed depth and lighting code in staging and a label correction in V22. Staging QA bundles were index-BCBuvmAW.js and index-Bjw0V-CO.js. V22 used a temporary copy of the shipped player with matching timing, resolution and camera hooks (qa-9e11c89a83b3.js and qa-e1815fe0afa4.js). Both staging WebGL 2 runs used 2× MSAA at 1080p and 4× at 4K. V22 used 4× and no MSAA respectively. WebGPU used one sample throughout.
+
+V22 WebGPU recorded 144 intervals above 25 ms at 4K, concentrated on the Terrace and Mendota views, versus zero for V22 WebGL 2. Staging recorded one such interval on WebGPU and zero on WebGL 2. A single desktop and two samples per view do not establish a universal speedup. The ~120 Hz ceiling, different AA costs and visual differences limit attribution.
+
 ## Historical results
 
 The following measurements predate backend isolation. They cannot establish current performance.
