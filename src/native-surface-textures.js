@@ -21,15 +21,18 @@ export async function createSurface(device,game){
   const live=new Set(),cache=new WeakMap(),sheets=new WeakMap(),updates=new WeakMap();
   function upload(image,array=false,chart=false){
     const {data,width,height,depth=1}=image.image;
-    const levelCount=chart?1:1+Math.floor(Math.log2(Math.max(width,height)));
+    // Temin path distance fields are single-channel, linearly filtered
+    // survey data. Keep all resolutions on the same grid as WebGL.
+    const red=!array&&data?.byteLength===width*height;
+    const levelCount=chart||red?1:1+Math.floor(Math.log2(Math.max(width,height)));
     const texture=device.createTexture({
-      label:image.name||'Campus surface',size:[width,height,depth],format:'rgba8unorm',
+      label:image.name||'Campus surface',size:[width,height,depth],format:red?'r8unorm':'rgba8unorm',
       mipLevelCount:levelCount,usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING|
-        GPUTextureUsage.STORAGE_BINDING|(data?0:GPUTextureUsage.RENDER_ATTACHMENT)
+        (levelCount>1?GPUTextureUsage.STORAGE_BINDING:0)|(data?0:GPUTextureUsage.RENDER_ATTACHMENT)
     });
     function write(){
       if(data){
-        queue.writeTexture({texture},data,{bytesPerRow:width*4,rowsPerImage:height},[width,height,depth])
+        queue.writeTexture({texture},data,{bytesPerRow:red?width:width*4,rowsPerImage:height},[width,height,depth])
       }else{
         queue.copyExternalImageToTexture({source:image.image,flipY:!!image.flipY},
           {texture,premultipliedAlpha:!!image.premultiplyAlpha},[width,height])
@@ -89,14 +92,14 @@ export async function createSurface(device,game){
     if(!sheets.has(t))sheets.set(t,upload(t));
     return sheets.get(t)
   }
-  function bind(image,room,grass){
+  function bind(image,room,grass,shoulders){
     // All pages, including glass, share one set of light charts per visit.
     // The adjacent light patches are independent. Mips would bleed across seams.
     const map=t=>t?.value?upload(t.value):neutral;
     const views=room?[map(room.specimens),upload(image,false,true),
       upload((room.glazing??room.sunlight).value,false,true),map(room.paintings??room.prints),
       map(room.probes),map(room.wool??room.bindings)]:
-      [sheet(image),sheet(grass),neutral,neutral,neutral,neutral];
+      [sheet(image),sheet(grass),sheet(shoulders),neutral,neutral,neutral];
     const result=device.createBindGroup({layout,entries:[...defaults,
       ...views.map((resource,i)=>({binding:i+5,resource}))]});
     cache.set(image,result);
@@ -127,7 +130,7 @@ export async function createSurface(device,game){
     if(!image?.image?.width||image.isRenderTargetTexture||image.isDataArrayTexture||
        (image.image.data&&image.image.data.byteLength!==4*image.image.width*image.image.height))return group;
     updates.get(image)?.();
-    return cache.get(image)??bind(image,null,u?.grassMap?.value)
+    return cache.get(image)??bind(image,null,u?.grassMap?.value,u?.shoulders?.value)
   }
   return {layout,group,forMaterial,destroy(){lawn.destroy();for(const dispose of live)dispose()}}
 }

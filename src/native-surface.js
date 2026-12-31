@@ -4,6 +4,7 @@ import {swatches} from './outdoor-materials.js';
 import {architectureWGSL,streetWGSL} from './native-architecture.js';
 import {indoorWGSL} from './native-indoor.js';
 import {BLEACHERS} from './landmark-bleachers.js';
+import {side as trailSide,pixels as trailPixels} from './trail.js';
 import {hagenah} from './hagenah-site.js';
 import {roomStride} from './window-programs.js';
 export {createSurface} from './native-surface-textures.js';
@@ -34,6 +35,9 @@ export function classify(material,geometry,object){
     u.board||u.map||material.map?13:a.joint?14:0;
   const fade=object.userData?.treePhase?.value||u.levelCoverage?.value||0;
   let x=u.wallBlend?.value||0,y=0,z=0;
+  if(kind===1&&u.shoulders?.value){
+    y=u.tileOrigin.value.x;z=u.tileOrigin.value.y
+  }
   if(kind===1&&fade&&u.morphDirection?.value){
     const t=Math.abs(fade)-1;
     x=u.morphDirection.value>0?1-t:t
@@ -156,8 +160,25 @@ struct TerrainSample { color:vec3f, rough:f32, pores:f32 }
 fn terrainAt(i:Vary,dist:f32)->TerrainSample {
   let p=i.world.xz;
   let mask=textureSample(detailSheet,clamped,i.uv);
-  let m=mix(mask.rgb,smoothstep(vec3f(.132),vec3f(.868),mask.rgb),.69*(1.-smoothstep(7.,34.,dist)));
   let detail=paletteAt(31,p*.026).rgb-.5;
+  var layers=mask.rgb;
+  var trail=0.;
+  var shoulder=0.;
+  // ground.js omits the unpaved Temin path from the ordinary splat.
+  // Terrain reuses the indoor sunlight slot for its surveyed shoulders.
+  if(textureDimensions(roomSun).x==${trailSide}u){
+    let field=textureSampleLevel(roomSun,clamped,((p-obj.extra.yz)*${trailPixels}.+2.)/${trailSide}.,0.).r;
+    let offset=(1.-field)*4.46-2.1;
+    shoulder=saturate(1.+offset/2.1);
+    let patchNoise=paletteAt(31,p*.319+detail.xy*.071).g-.5;
+    let crumbs=paletteAt(37,p/.941+detail.yx*.018).b-.53;
+    let windrow=.221*sin(.62*p.x-.966*p.y)+.18*sin(.821*p.y+1.492*p.x);
+    let brink=offset+windrow*.413+detail.r*.748+patchNoise*.632+crumbs*.368;
+    let crossing=1.-smoothstep(.54,.93,mask.r+mask.g*.77)*(1.-mask.b)*smoothstep(-1.07,.85,brink);
+    trail=(1.-smoothstep(-.174,.368,brink))*crossing;
+    layers=mix(layers,vec3f(0.,0.,1.),trail);
+  }
+  let m=mix(layers,smoothstep(vec3f(.132),vec3f(.868),layers),.69*(1.-smoothstep(7.,34.,dist)));
 
   let uv=mat2x2f(.99984,-.018,.018,.99984)*p;
   let joint=seamMask(uv/1.98,vec2f(.004));
@@ -176,7 +197,17 @@ fn terrainAt(i:Vary,dist:f32)->TerrainSample {
   var lawn=vec3f(0.);
   if(all(m<vec3f(.999))){lawn=meadowAt(p,i.world.y,dist,detail.yx);}
   var pavement=(paletteAt(37,p/1.94).rgb+vec3f(-.061,-.034,.009))*(1.-.24*joint);
-  let gravel=paletteAt(5,p/2.489).rgb;
+  var gravel=paletteAt(5,p/2.489).rgb;
+  if(trail>.01){
+    let nearby=1.-smoothstep(11.,24.,dist);
+    let grain=mat2x2f(.971,.239,-.239,.971)*p/1.848+detail.rg*.052;
+    let hit=textureSample(closeUp,repeating,grain,6);
+    let rolled=mix(gravel,hit.rgb*(.897+.168*hit.a),.884*nearby);
+    let stone=mix(rolled,paletteAt(37,p/1.94).rgb,.46-.362*nearby)*vec3f(.96,.998,1.03);
+    let mottling=paletteAt(31,p*.329+detail.yz*.056).x-.5;
+    let track=1.-smoothstep(.031,.169,abs(shoulder-.295));
+    gravel=mix(gravel,stone*vec3f(1.223,1.147,1.026)*(1.061-.077*shoulder+.225*mottling+.048*track),trail);
+  }
   let brick=paletteAt(4,uv/1.8).rgb;
   let forest=paletteAt(38,p/1.75).rgb;
   var pores=0.;
@@ -792,12 +823,14 @@ fn surface(i:Vary,front:bool)->vec4f {
     let glass=id== -1||(id<= -13&&id>= -15)||id== -26;
     let wall=vec2f(dot(point.xz,vec2f(n.z,-n.x)),point.y);
     if(id== -12&&k==12){
-      if(textureSample(detailSheet,clamped,uv*vec2f(1.,.4)).a<.28){discard;return vec4f(0.);}
+      // capitals supplies normalized UVs for the entire 8 by 5 mask.
+      // A second vertical scale would sample the reliefs under the letters.
+      if(textureSample(detailSheet,clamped,uv).a<.28){discard;return vec4f(0.);}
       glow=color*color*night*vec3f(.071,.066,.129);
     }
     if(k==12&&id<= -16&&id>= -29&&id!= -26){
       let cell=select(vec2f(f32(-id-14),1.),vec2f(f32(-id-select(22,23,id<= -27)),0.),id<= -22);
-      let mask=textureSample(detailSheet,clamped,(cell+.017+fract(uv)*.966)*vec2f(.125,.08));
+      let mask=textureSample(detailSheet,clamped,(cell+.017+fract(uv)*.966)*vec2f(.125,.2));
       if(mask.a<.285){discard;return vec4f(0.);}
       color*=.196+.98*mask.r;
     }
