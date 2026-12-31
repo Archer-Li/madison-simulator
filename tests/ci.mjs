@@ -192,3 +192,19 @@ test('parallel runners execute each selected check exactly once',()=>{
   const ride=name=>jobs.find(job=>job.browser.split(' ').includes(name));
   assert.notEqual(ride('kayak'),ride('recumbent'))
 });
+
+test('new regression checks follow the relevant changed paths and run once',()=>{
+  for(const path of ['src/geo.js','src/street-house.js','src/street-kit.js'])
+    includes(select([path]).node,'house-entries street-finishes');
+  for(const path of ['src/geo.js','src/roadside.js','src/ground.js'])
+    includes(select([path]).node,'babcock-turning roadside');
+  for(const path of ['src/geo.js','src/lawn-ground.js','src/ground.js','src/roadside.js'])
+    includes(select([path]).browser,'crossing-mask');
+  for(const [kind,list] of Object.entries({node:['house-entries','street-finishes','babcock-turning','stadium','slope-windows','west-shore','quay-west'],browser:['crossing-mask']})){
+    for(const name of list){
+      assert.deepEqual(select(['tests/'+name+'.mjs']),{...none,[kind]:name});
+      const count=testJobs(full).flatMap(j=>j[kind].split(' ')).filter(t=>t===name).length;
+      assert.equal(count,1)
+    }
+  }
+});
