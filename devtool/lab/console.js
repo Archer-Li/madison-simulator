@@ -31,7 +31,11 @@ function target(q){
  return {x,z,yaw,pitch,mode,key:[x,z,yaw,pitch,mode].join(',')}
 }
 const params=new URLSearchParams(location.search),lab=()=>globalThis.__lightLab;
-lab().lock4k=params.get('resolution')?.toLowerCase()==='4k';
+const resolutions={'4k':[3840,2160],'5k':[5120,2880],'6k':[6144,3456]};
+const preset=params.get('resolution')?.toLowerCase();
+lab().resolutionLock=Object.hasOwn(resolutions,preset)?preset:'auto';
+lab().uncapped=params.get('uncapped')==='1';
+lab().targetSize=()=>resolutions[lab().resolutionLock];
 let active=false,fault='',seq=0,opened=false,busy=false;
 const root=document.createElement('div');root.id='madison-inspector';root.hidden=true;
 const shadow=root.attachShadow({mode:'open'});
@@ -100,7 +104,8 @@ function step(k){pick.selectedIndex=(pick.selectedIndex+k+favorites.length)%favo
 function here(){const n=pos();return [n.x,n.z,n.yaw,n.pitch].map(x=>Number(x.toFixed(4))).concat(n.mode).join(',')}
 function link(){
  const n=pos(),url=new URL(location.pathname,location.origin);
- if(lab().lock4k)url.searchParams.set('resolution','4k');
+ if(lab().resolutionLock!=='auto')url.searchParams.set('resolution',lab().resolutionLock);
+ if(lab().uncapped)url.searchParams.set('uncapped','1');
  url.searchParams.set('qa',here());url.searchParams.set('view',n.view);url.searchParams.set('freeze',Number(n.frozen));url.searchParams.set('renderer',n.backend==='WebGPU'?'webgpu':'webgl');for(const [k,v] of Object.entries(settings))if(k!=='clock')url.searchParams.set('lab'+k,String(v));return url.href
 }
 async function queue(list,each){
@@ -176,7 +181,7 @@ function stats(){
  const v=timings.slice().sort((a,b)=>a-b),p=q=>v.length?round(v[Math.ceil(q*v.length)-1]):null;
  return {backend:g.native?'WebGPU':'WebGL 2',resolution:canvas?[canvas.width,canvas.height]:null,
   renderTarget:g.optics.image?[g.optics.image.width,g.optics.image.height]:null,
-  resolutionLock:l.lock4k?'4k':'auto',frame:g.frame,draws:g.renderer.info?.render?.calls??null,triangles:g.renderer.info?.render?.triangles??null,animation:l.hold?'frozen':'live',frameIntervals:v.length,medianMs:p(.5),p95Ms:p(.95),softwareHint:g.software??null}
+  resolutionLock:l.resolutionLock,uncapped:l.uncapped,frame:g.frame,draws:g.renderer.info?.render?.calls??null,triangles:g.renderer.info?.render?.triangles??null,animation:l.hold?'frozen':'live',frameIntervals:v.length,medianMs:p(.5),p95Ms:p(.95),softwareHint:g.software??null}
 }
 function near(){
  const [,g]=ready(),{x,z}=g.state,w=g.world;

@@ -14,7 +14,11 @@ export function lightingLab(){
         const enabled="import.meta.env.MODE==='perf'";
         if(!code.includes(enabled))throw Error(path+' perf gate changed');
         const lab=code.replace(enabled,"import.meta.env.MODE==='lab'");
-        return path.endsWith('/src/main.js')?"import '../devtool/lab/console.js';\n"+lab:lab;
+        if(!path.endsWith('/src/main.js'))return lab;
+        const gate='ms>=(still?136:9)';
+        if(!lab.includes(gate))throw Error('Main loop pacing changed');
+        return "import '../devtool/lab/console.js';\n"+
+          lab.replace(gate,'(globalThis.__lightLab.uncapped||'+gate+')');
       }
       if(!path.includes('/src/')||path.includes('/node_modules/'))return;
       const file=path.split('/').pop();

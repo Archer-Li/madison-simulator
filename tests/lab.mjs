@@ -130,19 +130,23 @@ async function smoke(browser,backend){
     // allocate a 4K HDR render target. RESOLUTION=4k runs the GPU test above.
     const size=await page.evaluate(()=>{
       const lab=globalThis.__lightLab;
-      const previous=lab.lock4k;
+      const previous=lab.resolutionLock;
       const sizes=[];
       const mock={camera:{},settings:{quality:'auto'},canvas:{width:750,height:450},
         renderer:{setSize:(w,h)=>sizes.push([w,h])}};
       try{
-        lab.lock4k=true;
+        lab.resolutionLock='4k';
         lab.game.size.call(mock,.033,false,false,true);
         mock.settings.quality='0';
         lab.game.size.call(mock,.050,true,true,false);
+        for(const k of ['5k','6k']){
+          lab.resolutionLock=k;
+          lab.game.size.call(mock,.033,false,false,true);
+        }
         return sizes;
-      }finally{lab.lock4k=previous}
+      }finally{lab.resolutionLock=previous}
     });
-    assert.deepEqual(size,[[3840,2160],[3840,2160]]);
+    assert.deepEqual(size,[[3840,2160],[3840,2160],[5120,2880],[6144,3456]]);
     console.log('Startup and shortcuts passed',active[0],stats.renderTarget);
     const ids=process.env.ALL_VIEWS?active[1]:[11,12,43,49,62,64,65,66].filter(id=>active[1].includes(id));
     const signals=[];

@@ -8,8 +8,10 @@ export function instrumentGL(file,source){
     // Both backends share Runtime.size. Preserve the viewport projection as
     // the canvas is stretched to its CSS box. Pin only the render target.
     after('    const w=innerWidth||1,h=innerHeight||1,auto=this.settings.quality===\'auto\';',`
-    if(globalThis.__lightLab.lock4k){
-      if(this.canvas.width!==3840||this.canvas.height!==2160)this.renderer.setSize(3840,2160,false);
+    const fixedSize=globalThis.__lightLab.targetSize();
+    if(fixedSize){
+      const [width,height]=fixedSize;
+      if(this.canvas.width!==width||this.canvas.height!==height)this.renderer.setSize(width,height,false);
       this.camera.aspect=w/h;
       return
     }`);
