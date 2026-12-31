@@ -151,9 +151,11 @@ void main(){
   vec3 gravel=needGravel?gtex(5.,p/2.489,dpx/2.489,dpy/2.489).rgb:vec3(0.);
   vec3 blocks=needBlocks?gtex(4.,uv/1.8,duvx/1.8,duvy/1.8).rgb:vec3(0.);
   vec3 forest=needForest?gtex(38.,p/1.75+detail.yx*.127,dpx/1.75,dpy/1.75).rgb*vec3(.87,.899,.864):vec3(0.);
+  float concretePores=0.;
   if(nearby>0.&&detailId>1.){
     float depth=detailId==2.?.011:detailId==4.?.012:detailId==3.?.0048:detailId==6.?.0082:.0025;
     vec4 hit=closeSample(detailId,closeUV,vP,normalize(vN),depth);
+    if(detailId==5.)concretePores=(hit.a-.612)*(1.-smoothstep(3.5,11.,d));
     vec3 rolled=hit.rgb*(.897+.168*hit.a);
     if(detailId==2.){
       ${grassNear}
@@ -269,7 +271,7 @@ void main(){
   float h=scalar-(hard&&!drive&&!dirt?joint*.99:0.);
   vec3 normal=surfaceNormal(vP,bumped,h,amplitude*amount);
   float shine=dirt?.32:drive?.8:hard?.52:.087;
-  float rough=detailId==2.?max(micro.b,.653):micro.b;
+  float rough=detailId==2.?max(micro.b,.653):clamp(micro.b-.189*concretePores,0.,1.);
   // The aggregate and compact wheel wear pick up broad soft reflections.
   rough=drive?mix(rough*.827+.09*detail.r,.759,castStone)-.109*wheelGloss:rough;
   float occ=mix(.509+micro.a*.491,1.,.74*(1.-amount));

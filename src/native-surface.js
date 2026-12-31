@@ -151,7 +151,8 @@ fn meadowAt(p:vec2f,h:f32,dist:f32,detail:vec2f)->vec3f{
   let grey=dot(lawn,vec3f(.25,.65,.1));
   return max(vec3f(.023),tone+mix(vec3f(grey),lawn,.62)*.87)*(1.+stripe+rough);
 }
-fn terrainAt(i:Vary,dist:f32)->vec4f {
+struct TerrainSample { color:vec3f, rough:f32, pores:f32 }
+fn terrainAt(i:Vary,dist:f32)->TerrainSample {
   let p=i.world.xz;
   let mask=textureSample(detailSheet,clamped,i.uv);
   let m=mix(mask.rgb,smoothstep(vec3f(.132),vec3f(.868),mask.rgb),.69*(1.-smoothstep(7.,34.,dist)));
@@ -177,8 +178,11 @@ fn terrainAt(i:Vary,dist:f32)->vec4f {
   let gravel=paletteAt(5,p/2.489).rgb;
   let brick=paletteAt(4,uv/1.8).rgb;
   let forest=paletteAt(38,p/1.75).rgb;
+  var pores=0.;
   if(dist<38.&&m.r>0.&&m.b<.4){
-    let worn=textureSample(closeUp,repeating,p/1.86,5).rgb*(1.-.24*joint);
+    let slab=textureSample(closeUp,repeating,p/1.86,5);
+    let worn=slab.rgb*(1.-.24*joint);
+    pores=(slab.a-.612)*m.r*(1.-m.g)*(1.-m.b)*(1.-smoothstep(3.5,11.,dist));
     pavement=mix(pavement,worn,(1.-smoothstep(10.,38.,dist))*.33);
   }
   let hard=mix(mix(lawn,pavement,m.r),mix(road,vec3f(.928,.902,.83),m.r),m.g);
@@ -199,7 +203,7 @@ fn terrainAt(i:Vary,dist:f32)->vec4f {
     let frost=vec3f(.806,.846,.903)*(.95+.05*tint.g);
     tint=mix(tint*(1.-.31*cover),frost,cover*saturate(hold));
   }
-  return vec4f(tint*(1.+.17*detail.y)*(.56+.44*mask.a),mix(.86,.67,m.r));
+  return TerrainSample(tint*(1.+.17*detail.y)*(.56+.44*mask.a),mix(.86,.67,m.r)-.189*pores,pores);
 }
 
 fn shopInterior(entry:vec2f,rear:vec2f,slope:vec2f,style:i32,lake:bool)->vec3f{
@@ -519,7 +523,16 @@ fn surface(i:Vary,front:bool)->vec4f {
   }else if(k==1){
     if(point.y<.001||(point.x>= -24.&&point.x<=144.&&point.z>= -20.&&point.z<select(40.,10.22,point.x>64.))){discard;return vec4f(0.);}
     let soil=terrainAt(i,dist);
-    color=soil.rgb;rough=soil.a;
+    color=soil.color;rough=soil.rough;
+    // The concrete scan stores height over a 2.5 mm range. Evaluate
+    // both derivatives before deciding whether this pixel is pavement.
+    let dp=dpdx(point);let dq=dpdy(point);
+    let a=cross(dq,n);let b=cross(n,dp);
+    let det=dot(dp,a);
+    let slope=a*dpdx(soil.pores)+b*dpdy(soil.pores);
+    if(abs(det)>1e-9&&abs(soil.pores)>0.){
+      n=normalize(n-clamp(.0025*slope/det,vec3f(-.18),vec3f(.18)));
+    }
     uv=point.xz/1.94;map=2;
   }else if(k==5&&(point.y<0.||((id>2||point.x>obj.extra.x)&&length(delta.xz)<select(830.,1050.,id>2)))){discard;return vec4f(0.);}
   else if(blade){
