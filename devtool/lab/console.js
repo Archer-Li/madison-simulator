@@ -39,7 +39,14 @@ shadow.innerHTML=template;
 document.body.append(root);
 const el=s=>shadow.querySelector(s),dest=el('#dest'),pick=el('#pick');
 for(const id of favorites)pick.add(new Option(id,id));
-function toggle(show){opened=show;el("#toggle").setAttribute("aria-expanded",String(show));el('section').hidden=!show;el('#toggle').hidden=show}
+function toggle(show){
+ // Return keyboard events to the game immediately. Chrome can defer blur
+ // on a newly hidden field until the next frame, especially on slow GPUs.
+ if(!show)shadow.activeElement?.blur();
+ opened=show;
+ el('#toggle').setAttribute('aria-expanded',String(show));
+ el('section').hidden=!show;el('#toggle').hidden=show
+}
 function status(text,bad=false){el('output').textContent=text;el('output').dataset.error=String(bad)}
 function ready(){
  const l=lab(),g=l?.game;

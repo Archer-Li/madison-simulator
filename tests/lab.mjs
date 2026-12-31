@@ -106,16 +106,18 @@ async function smoke(browser,backend){
     const active=await page.evaluate(()=>[madison.here().backend,__lightLab.available]);
     assert.equal(active[0],backend==='webgpu'?'WebGPU':'WebGL 2');
     assert.deepEqual(active[1],channels(backend==='webgpu'?'gpu':'gl'));
-    await page.keyboard.press('Alt+j');
+    await page.keyboard.press('Alt+KeyJ');
     assert(await page.locator('#madison-inspector #command').isVisible());
-    await page.keyboard.press('Alt+j');
+    await page.keyboard.press('Alt+KeyJ');
     assert(!await page.locator('#madison-inspector #command').isVisible());
     if(backend==='webgl'){
       assert(await page.evaluate(()=>!!__lightLab.game.perf));
-      await page.keyboard.press('Shift+p');
+      assert(await page.evaluate(()=>!document.querySelector('#madison-inspector').shadowRoot.activeElement));
+      await page.keyboard.press('Shift+KeyP');
+      await page.waitForSelector('#perf-hud:visible');
       assert(await page.evaluate(()=>__lightLab.game.perf.active));
     }
-    await page.keyboard.press('Alt+f');
+    await page.keyboard.press('Alt+KeyF');
     assert(await page.evaluate(()=>madison.here().frozen));
     const stats=await page.evaluate(()=>madison.stats());
     assert.deepEqual(stats.renderTarget,stats.resolution);
