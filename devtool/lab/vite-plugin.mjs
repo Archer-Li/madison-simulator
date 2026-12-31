@@ -26,6 +26,7 @@ export function lightingLab(){
       return instrumentGL(file,code);
     },
     writeBundle({dir}){
+      copyFileSync(join(process.cwd(),'devtool/lab/route.html'),join(dir,'route.html'));
       copyFileSync(join(dir,'index.html'),join(dir,'lighting-lab.html'));
     }
   };

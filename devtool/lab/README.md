@@ -35,3 +35,7 @@ Unsupported material paths stay black or gray. WebGL uses a sky panorama and a s
 Build both sites first. Run `CHROME=/path/to/chromium npm run test:lab` with a WebGPU-capable Chromium. It checks release isolation, compiles the scene, sky, water and display WGSL, then exercises the WebGL site in a browser. Use `RENDERER=webgpu` for the native site, `ALL_VIEWS=1` to read each view or `RESOLUTION=4k` for a hardware stress run. Set `COMPACT=1` to request touch input for the lower-memory software-renderer check. The quick check `npm run test:lab -- --shaders` stops after build isolation and WGSL compilation.
 
 The Vite lab plugin checks the source locations it changes. When shader code changes, follow the corresponding new lighting term, update the diagnostic and compare channel output in the running game. Keep launch options and shader instrumentation inside the lab plugin.
+
+## Desktop comparison
+
+After building the lab, open `route.html?renderer=webgl` on the preview site. Start exploring in solo mode, then select **Run five views** and keep the tab visible. Repeat with `renderer=webgpu`. The page pins the full-resolution color target to 3840 × 2160. It measures two seconds of warm-up followed by six seconds of normal game rendering per stop. It rejects hidden tabs, fallback, missing draws, unexpected target sizes and mismatches between WebGPU submissions and the game frame counter. The draw counters are renderer-specific. Consult [the benchmark notes](../../docs/webgpu-benchmark.md) before interpreting them.
