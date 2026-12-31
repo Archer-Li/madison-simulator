@@ -4,6 +4,7 @@
 // https://dcimapapps.danecounty.gov/arcgisimg/rest/services/ColorOrtho3Inch2024Web/ImageServer
 // https://uwbadgers.com/sports/2023/8/30/wisconsin-athletics-facilities-accessibility-ada-guide
 // https://uwbadgers.com/facilities/camp-randall-stadium/4
+import {spokes} from './stadium-rim.js';
 import {BLEACHERS} from './landmark-bleachers.js';
 
 const stone=0xc7bba6,trim=0xe2ded0,lip=0x686662,silver=0xd4d3cd,
@@ -101,17 +102,6 @@ function block(m,lod,left,right,{east,north,west,upper,tunnel}){
     }
   }
 }
-
-// The south club returns meet the existing 45° edges exactly. The
-// sideline aisles are much straighter than an ellipse at mid-field.
-const c=Math.SQRT1_2;
-const spokes=[ // front x,z and rear x,z relative to the field centre
-  [34.271*c,68.8*c,78.051*c,118.6*c],
-  [32.1,43.6,64.1,68.8],[36.5,34,70.4,49],[38.5,22.5,75.7,29.6],
-  [39.1,7.6,78.9,10],[39.1,-7.6,78.9,-10],[38.4,-22.5,75.7,-29.6],
-  [35.7,-36.4,70.4,-49],[31.1,-49.3,64.1,-68.8],
-  [24.1,-59.8,50.7,-93],[13,-66.3,25.8,-111],[0,-68.8,0,-118.6]
-];
 
 // Rear landings tuck under the east suite bank and the west overhang.
 // At the north end they follow the curved arcade behind the scoreboard.

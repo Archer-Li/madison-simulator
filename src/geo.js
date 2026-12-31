@@ -1,3 +1,4 @@
+import {stadiumSeats} from './stadium-rim.js';
 import {gradePond,bridgeFloor,pondMaple} from './pond-site.js';
 import {gradePergola,gardenFloor} from './garden-site.js';
 import {ecbId,ecbFootprint,ecbTrees,skywalkId} from './ecb-site.js';
@@ -255,6 +256,7 @@ export class Campus {
       // Street furniture supplies the posts, benches and waste bin.
       if(b[0]===eastStop)b.groundRings=[backScreen(eastFrame)];
       this.solid.extent({type:'building',rings:b.groundRings??porticoRings(b),b},b[6][0],.6);
+      if(b[0]===-21128419)this.stadiumField=b[6][1];
       if(b[0]===libraryId&&b.groundRings)registerArcade(this,b);
     }
     yield;
@@ -380,7 +382,15 @@ export class Campus {
     }
     return top
   }
+  stadiumWall(x,z,r){
+    // Only the surveyed opening can expose a seat to a walker. Outside
+    // that opening the stadium and all its approaches keep their old rings.
+    if(!this.stadiumField||x< -1071||x> -996||z<708||z>845||!contains(this.stadiumField,x,z))return false;
+    for(const seat of stadiumSeats)if(contains(seat,x,z)||closest(seat,x,z,true).dist<r)return true;
+    return false
+  }
   collide(x,z,r=.26,foot=-Infinity){
+    if(this.stadiumWall(x,z,r))return 'building';
     if(foot<24.2-FOOTHOLD&&x>=-3025-r&&x<=-3017+r&&z>=719-r&&z<=721+r&&this.chamberlainWall(x,z,r))return 'wall';
     if(x<this.minX||z<this.minZ||z>this.maxZ)return 'boundary';
     if(x>this.maxX&&(!this.east||z<this.east.north||z>this.east.south||x>this.east.east))return 'boundary';
