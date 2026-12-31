@@ -97,6 +97,22 @@ stream.setQuality(1);
 assert.equal(scene.children.length,baseline);
 assert.equal(stream.forests.size,0);
 assert.equal(stream.fades.pending.size,0);
+// Exercise the runtime step gate and finish all temporary work on a
+// synchronous photo, even when normal streaming has no pending jobs.
+for(const q of [0,1,2]){
+  stream.setQuality(q);
+  stream.schedule(x,z);
+  stream.jobs=[{...job,lod:1}];
+  stream.step(x,z,false,cam,.016);
+  stream.jobs=[{...job,lod:2}];
+  stream.step(x,z,false,cam,.016);
+  assert.equal(stream.fades.pending.size,q===2?1:0);
+  stream.step(x,z,true,cam);
+  assert.equal(stream.fades.pending.size,0);
+  assert(stream.active.get(job.id).forest);
+  stream.clear();
+  assert.equal(scene.children.length,baseline)
+}
 assert(draws>20);
 assert.match(sceneWGSL,/let result=surface\(i,front\);\s*if\(obj.fade.x!=0.\)/);
 console.log('Tree swaps restored',draws,'draws, including packet meshes and grouped neighbours');

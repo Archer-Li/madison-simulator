@@ -19,6 +19,7 @@ import {addHenry,buildHenryHeight,henryFixtures,henryHeight,terrain} from './hen
 import {unionFloor,unionWall,summitGrade} from './landmark-floor.js';
 import {gradePorticoes,porticoRings} from './portico-floor.js';
 import {gradeDairy} from './babcock-steps.js';
+import {gradeDayton} from './dayton-grade.js';
 import {labTrees} from './deluca-site.js';
 import {libraryId,prepareLibrary,registerArcade} from './library-site.js';
 import {creekLevel,reserveSpans,restoreSurfaces} from './campus-surfaces.js';
@@ -213,6 +214,7 @@ export class Campus {
     restoreSurfaces(this);
     yield;
     gradeDrive(this);
+    gradeDayton(this);
     preparePiers(this);
     this.setPiers(false);
     this.circle(-300.52,186.88,1.5,"monument");this.circle(81.55,178.69,4.8,"fountain");
