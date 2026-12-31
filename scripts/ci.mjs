@@ -32,7 +32,7 @@ const suites={
   paint:{browser:'crossing-mask'},
   roads:{node:'babcock-turning roadside roadside-signals railroad stops life-traffic ray-vehicles henry road-rules street-guard ride ride-traffic motorcycle-performance bus-clock bus-plan bus-late bus-held bus-street bus-coach bus-body bus-stops bus-board bus-ride cars'},
   climate:{node:'climate night-lights night-crowd'},
-  shaders:{node:'shader-warmup',browser:'ray-shaders'},
+  shaders:{node:'shader-warmup native-lawn native-shadow native-timing webgpu-precipitation',browser:'ray-shaders'},
   optics:{browser:'optics'},
   indoors:{node:'dining-doors indoor indoor-stairs college-upper running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit',browser:'indoor-layout'},
   foliage:{node:'tree-view street-canopy leaf-fall',browser:'leaf-lighting ray-shaders'},
