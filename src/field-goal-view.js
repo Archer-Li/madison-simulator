@@ -146,7 +146,8 @@ function circle(view,sim,b,reduced){
 export class FieldGoalView{
   constructor(game){
     this.game=game;
-    const r=this.renderer=game.renderer;
+    game.optics?.gpu?.hide();
+    const r=this.renderer=game.native?game.native.activity():game.renderer;
     this.original={size:r.getSize(new T.Vector2()),viewport:r.getViewport(new T.Vector4()),
       clip:r.getScissor(new T.Vector4()),scissor:r.getScissorTest(),target:r.getRenderTarget(),auto:r.autoClear};
     this.camera=new T.PerspectiveCamera(52,1,.035,230);
@@ -255,6 +256,7 @@ export class FieldGoalView{
     r.setSize(old.size.x,old.size.y,false);
     r.setViewport(old.viewport);r.setScissor(old.clip);r.setScissorTest(old.scissor);
     r.setRenderTarget(old.target);
+    this.game.native?.hideActivity();
     this.game.optics?.temporal?.reset();this.game.optics?.rays?.reset();
     this.game.force=true
   }

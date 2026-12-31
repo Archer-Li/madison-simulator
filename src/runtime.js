@@ -70,25 +70,60 @@ const SUN_JUMP=.0027;
 export class Runtime{
   constructor(canvas,state,settings,audio,toast){
     Object.assign(this,{canvas,state,settings,audio,toast});
-    this.software=softwareRasterizer();
-    const ctx=canvas.getContext('webgl2',{antialias:false,powerPreference:'high-performance',alpha:false});
-    if(!ctx)throw new Error('This browser needs WebGL 2. Try enabling hardware acceleration or using a current version of Chrome, Firefox, Edge or Safari.');
-    this.software=this.software||/swiftshader|llvmpipe|software rasterizer|basic render/i.test(label(ctx));
-    this.frames=this.software?new FrameGate(ctx):null;
-    this.renderer=new T.WebGLRenderer({canvas,context:ctx});
-    this.renderer.info.autoReset=false;
+    const backend=new URLSearchParams(location.search).get('renderer');
+    this.gpuRequested=backend==='hybrid'&&!!navigator.gpu;
+    this.nativeRequested=(backend==='native'||backend==='webgpu')&&!!navigator.gpu;
+    if(!this.nativeRequested)this.openGL();
     this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(64,innerWidth/innerHeight,.065,11200);
     this.shadowEye=new T.Vector3();
     this.scale=1;this.time=12;this.frame=0;this.average=0;this.handling=0;
     this.q=this.quality();
   }
+  openGL(){
+    const {canvas,gpuRequested:hybrid}=this;
+    this.software=softwareRasterizer();
+    const ctx=canvas.getContext('webgl2',{antialias:false,powerPreference:'high-performance',alpha:hybrid,premultipliedAlpha:!hybrid});
+    if(!ctx)throw new Error('This browser needs WebGL 2. Try enabling hardware acceleration or using a current version of Chrome, Firefox, Edge or Safari.');
+    this.software=this.software||/swiftshader|llvmpipe|software rasterizer|basic render/i.test(label(ctx));
+    this.frames=this.software?new FrameGate(ctx):null;
+    this.renderer=new T.WebGLRenderer({canvas,context:ctx,premultipliedAlpha:!hybrid});
+    this.renderer.info.autoReset=false;
+    canvas.dataset.backend='webgl'
+  }
   async prepare(inside=false){
+    if(this.nativeRequested){
+      try{
+        const {openNative}=await import('./native-renderer.js');
+        this.native=await openNative(this.canvas,true)
+      }catch(error){console.warn('Using WebGL 2',error)}
+      if(this.native){
+        this.renderer=this.native;this.frames=this.native.gate;
+        this.software=!!this.native.adapter?.isFallbackAdapter
+      }else this.openGL();
+      this.q=this.quality()
+    }
     try{return await this.initialize(inside)}
     catch(error){
       // A network error can arrive before or after geometry creation.
       // Do not leave a worker waiting for a scene that will never open.
       this.cancelled=true;
       this.releaseDistricts();
+      if(this.native){
+        const native=this.native;
+        native.device.destroy();
+        if(native.context)native.recover(error);
+        else{
+          // Until getContext('webgpu') succeeds we can reuse the same
+          // canvas. Rebuild scenes so device-bound textures cannot leak.
+          console.warn('Using WebGL 2',error);
+          const next=new Runtime(this.canvas,this.state,this.settings,this.audio,this.toast);
+          next.nativeRequested=false;
+          if(!next.renderer)next.openGL();
+          next.q=next.quality();
+          next.outlook=this.outlook;
+          return next.prepare(inside)
+        }
+      }
       throw error
     }
   }
@@ -110,7 +145,7 @@ export class Runtime{
     const geometry=Promise.all([readCampus(),unpack(afternoon?'afternoon':'light')])
       .then(([world,bounce])=>this.build(world,bounce,afternoon,threaded,inside));
     const [,palette,visitors,crowns,outside]=await Promise.all([
-      geometry,loadPalette(compact,afternoon,this.textureWorker,inside),
+      geometry,loadPalette(compact,afternoon,this.textureWorker,inside&&!this.native),
       loadVisitors(compact),getImage(afternoon?'treeline-late':'treeline',compact),
       inside?null:this.outdoorAssets()
     ]);
@@ -121,6 +156,7 @@ export class Runtime{
     light.crowns=loadCrowns(light,crowns);
     if(this.outlook)light.setScene(this.outlook);
     if(outside)await this.finishOutside(outside);
+    if(this.native)await this.native.prepare(this);
     if(this.world.summerPiers!==!!this.settings.summerPiers)this.setPiers(this.settings.summerPiers);
     this.ready=true;
     return this
@@ -133,7 +169,15 @@ export class Runtime{
     light.software=this.software;
     plantMaterials(light);
     this.rays=new RayWorld(this);
-    this.optics=new Optics(this.renderer,light.sun,this.software,this.compact,light);
+    if(this.native)this.rays.failed=true;
+    this.optics=this.native?.optics??new Optics(this.renderer,light.sun,this.software,this.compact,light);
+    this.optics.game=this;
+    if(this.gpuRequested){
+      try{
+        const {connectGPU}=await import('./webgpu-game.js');
+        this.optics.gpu=await connectGPU(this.optics)
+      }catch(error){console.warn('Using WebGL 2',error)}
+    }
     await breathe();
     this.threaded=threaded;
     if(!inside){
@@ -209,16 +253,16 @@ export class Runtime{
     this.landscape=new Landscape(scene,world,light);
     this.woodland=new Woodland(scene,world,light,florets);
     await breathe();
-    await prepareFacades(light,world,this.camera);
+    if(!this.native)await prepareFacades(light,world,this.camera);
     this.stream=new WorldStream(scene,world,light,this.q,this.districts);
     this.outdoors=true;
-    warmupShaders(this)
+    if(!this.native)warmupShaders(this)
   }
   async prepareOutside(){
     if(this.outdoors)return;
     if(this.opening)return this.opening;
     this.prepareLake();
-    this.opening=Promise.all([this.outdoorAssets(),loadDetails(this.compact,this.textureWorker)])
+    this.opening=Promise.all([this.outdoorAssets(),this.native?this.light.u.palette.value.userData:loadDetails(this.compact,this.textureWorker)])
       .then(([plants,details])=>{
         this.light.surfaces(details);
         return this.finishOutside(plants)
@@ -376,7 +420,7 @@ export class Runtime{
     // On touch hardware, retain fine twigs and sunlit rigging at the
     // Auto resolution budget. Performance remains the low-memory option.
     this.optics.lens=photo?this.focus:null;
-    this.optics.capturing=save;
+    this.optics.capturing=save;this.optics.photo=photo;
     this.optics.autoAA=q===0&&!this.software&&this.settings.quality==='auto';
     renderer.info.reset();
     perf?.beginCpu('sim');
@@ -402,17 +446,27 @@ export class Runtime{
       light.u.time.value=this.time;
       if(this.friends?.room)this.friends.frame(camera,dt,this.time,q,photo);
       perf?.endCpu('sim');
-      this.optics.renderInterior(this.interior.scene,camera,q);
+      if(this.native){
+        renderer.begin();renderer.render(this.interior.scene,camera)
+      }else{
+        this.optics.gpu?.hide();
+        this.optics.renderInterior(this.interior.scene,camera,q)
+      }
       perf?.beginPass('overlay');
       this.snack?.render(renderer,camera,dt,{photo,save,indoor:true,seated:!!player.chair,visible:!outside});
       perf?.endPass('overlay');
+      this.native?.finish();
       return
     }
     const meter=this.optics.u.exposure,target=exposureAt(light,camera.position)*(light.afternoon?1.061:1.);
     const settling=target>meter.value?1.304:2.897;
     meter.value+=((force&&!save)?1:1-Math.exp(-dt*settling))*(target-meter.value);
     this.leaves.update(x,z,this.settings.reduce||light.u.foliageYear.value.w>0);
-    this.precipitation.update(this.outlook?.falling,q);
+    if(this.native||this.optics.gpu?.active){
+      this.precipitation.update(null,q);
+      this.renderer.updateWeather?.(this,dt);
+      this.optics.gpu?.updateWeather(this,dt)
+    }else this.precipitation.update(this.outlook?.falling,q);
     this.regattaMarks?.update(this.time);
     this.flock?.render();
     light.u.time.value=this.time;
@@ -467,32 +521,41 @@ export class Runtime{
     if(this.friends?.room)this.friends.frame(camera,dt,this.time,q,photo);
     perf?.endCpu('sim');
     perf?.beginCpu('raybvh');
-    this.rays.update(photo);
-    this.optics.rayBudget.update(camera,dt,this.rays.active,this.settings.quality==='auto',this.software);
+    if(!this.native){
+      this.rays.update(photo);
+      this.optics.rayBudget.update(camera,dt,this.rays.active,this.settings.quality==='auto',this.software)
+    }
     perf?.endCpu('raybvh');
     // Center the sun map on the ground below, where its shadows land.
     const shaded=flying?this.shadowEye.set(x,drone.ground(x,z),z):
       this.state.mode==='hotdog'?this.shadowEye.set(x,this.state.foot??0,z):camera.position;
     perf?.beginPass('shadow');
-    light.updateShadow(scene,shaded,force||changed||tables||street||planted||signs||curbs||bridge);
+    const redraw=force||changed||tables||street||planted||signs||curbs||bridge;
+    if(this.native){renderer.begin();renderer.shadows(shaded,redraw)}
+    else light.updateShadow(scene,shaded,redraw);
     perf?.endPass('shadow');
     const reflections=save&&!this.software?Math.max(1,q):q;
     perf?.beginPass('reflect');
-    this.landscape.view.render(this.landscape.cells,camera,reflections>0&&camera.position.y<15&&camera.position.z<135);
-    this.weather.reflect(renderer,scene,camera,this.time,reflections,force||moveLens||settle||cut);
+    if(!this.native){
+      this.landscape.view.render(this.landscape.cells,camera,reflections>0&&camera.position.y<15&&camera.position.z<135);
+      this.weather.reflect(renderer,scene,camera,this.time,reflections,force||moveLens||settle||cut)
+    }
     perf?.endPass('reflect');
     const fishing=this.fishing?.prepare(photo,zoom);
-    if(save&&q>0&&!this.software)this.optics.photograph(scene,camera,this.time);
+    if(this.native)renderer.world(scene,camera);
+    else if(save&&q>0&&!this.software)this.optics.photograph(scene,camera,this.time);
     else this.optics.render(scene,camera,this.time,save&&!this.compact?2:q);
     perf?.beginPass('overlay');
     this.bike.render(renderer,camera,player,dt,hideCockpit,this.settings.reduce);
     this.recumbent.render(renderer,camera,player,dt,hideCockpit,this.settings.reduce);
-    this.moto.render(renderer,camera,player,dt,hideCockpit,this.settings.reduce,photo);
+    const motoLayer=this.native&&(this.state.mode==='moto'||this.moto.raising>.001)&&!hideCockpit;
+    this.moto.render(motoLayer?renderer.cockpit(camera):renderer,camera,player,dt,hideCockpit,this.settings.reduce,photo);
     if(showBoat)this.kayak.draw(renderer);
     if(fishing)this.fishing.draw(renderer);
     this.snack?.render(renderer,camera,dt,{photo,save,indoor:false,seated:!!player.chair,
       visible:!flying&&!outside&&this.state.mode==='walk'&&!this.fishing?.busy});
     perf?.endPass('overlay');
+    this.native?.finish();
     this.warmVisitors?.()
   }
 }

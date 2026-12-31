@@ -155,7 +155,7 @@ export class MotorcycleMirrors{
   // A real picture is worth it only where the game itself runs well.
   wanted(renderer){
     const {game}=this;
-    if(!game||this.failed||game.software||!(game.q>0)||renderer.getContext().isContextLost())return false;
+    if(!game||this.failed||game.software||!(game.q>0)||!renderer.getContext||renderer.getContext().isContextLost())return false;
     const pace=game.settings.quality==='auto'?game.average:0;
     this.slow=pace>1/(this.slow?42:30);
     return !this.slow
@@ -237,7 +237,9 @@ export class MotorcycleMirrors{
       this.lift=Math.abs(rise)<1.6?Math.atan(rise/8):0;
       // The same kind of picture as the main one. So the graphics card already
       // knows how to draw everything into it and never has to stop and prepare.
-      const eye=this.frame(seat,cam,shot.side),{samples,texture:{type}}=game.optics.image;
+      const eye=this.frame(seat,cam,shot.side);
+      // The auxiliary WebGL layer has a standard 8-bit colour target.
+      const {samples,texture:{type}}=game.native?{samples:0,texture:{type:T.UnsignedByteType}}:game.optics.image;
       if(this.targets&&(this.targets[0].samples!==samples||this.targets[0].texture.type!==type))this.rest();
       if(!this.targets){
         this.targets=this.shots.map(()=>new T.WebGLRenderTarget(width,height,{samples,type}));
