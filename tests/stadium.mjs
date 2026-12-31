@@ -26,6 +26,24 @@ for(let lod=0;lod<3;lod++){
   for(const k of ['pos','idx','tile','col','ns','uv'])assert.deepEqual(copy[k],batch[k]);
   const mesh=batch.mesh(material);
   if(!lod)detail=mesh;
+  // The north entrance ramp must meet the turf before it starts climbing.
+  // Look just above the turf through the middle and both concrete cheeks.
+  if(lod<2)for(const dx of [-1.89,-1.7,-1.5,-1,0,1,1.5,1.7,1.89]){
+    const x=-1032+dx,z=709.2+Math.abs(dx)*2.5/13,ground=w.floor(x,z);
+    ray.set(new T.Vector3(x,ground+.2,712),new T.Vector3(0,0,-1));
+    const wall=ray.intersectObject(mesh,false)[0];
+    assert(wall&&wall.point.z>706,'light leak under north entrance '+[lod,dx]);
+    if(Math.abs(dx)>1.6){
+      assert(Math.abs(wall.point.z-z)<.002,'open cheek '+[lod,dx]);
+      continue
+    }
+    for(const Z of [z-.005,708.3,706]){
+      ray.set(new T.Vector3(x,9,Z),new T.Vector3(0,-1,0));
+      const ramp=ray.intersectObject(mesh,false)[0];
+      assert(ramp&&(Z===706?ramp.point.y>ground+.3:ramp.point.y<=ground),
+        'disconnected ramp '+[lod,dx,Z])
+    }
+  }
   for(const [x,z] of seats){
     assert.equal(oldHit(x,z,.219),null);
     assert.equal(w.collide(x,z,.219),'building');

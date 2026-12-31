@@ -13,7 +13,8 @@ export const spokes=[ // front x,z and rear x,z relative to the field centre
 
 // Keep the north tunnel clear between its concrete cheeks. Each opening
 // uses 84% of the 15% aisle. Extend its line to the rear of the opening.
-const gap=.15*.84;
+export const tunnelWidth=.15,aisleFraction=.84;
+const gap=tunnelWidth*aisleFraction;
 const lip=spokes.at(-2),end=spokes.at(-1);
 const mouth=[lip[0]*gap,end[1]+(lip[1]-end[1])*gap];
 const sides=[[32.7,865.7-778],[31.4,844-778],...spokes.slice(0,-1),mouth,
