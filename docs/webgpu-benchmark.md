@@ -1,5 +1,13 @@
 # Desktop WebGL 2 and WebGPU comparison
 
+## Branch comparison at 1080p
+
+On 2026-12-31, we tested [main 1904a8b](https://github.com/odysa/madverse/tree/1904a8bc629971a73d87abf019e283b874e0745c) on WebGL 2 against [staging 065e17e](https://github.com/odysa/madverse/tree/065e17ef0916b7708b54fb5ddb22b5d5ba735584) on native WebGPU. Both averaged **120 FPS** on this desktop, at the browser callback ceiling. The median of the ten per-view P95 intervals was **8.8 ms on main and 9.3 ms on staging**. Neither sweep had a frame interval above 25 ms. With one window per view, the small pacing difference needs repeat measurements.
+
+The [20 raw windows](webgpu-builds.csv) include the requested walking pose (X, Z, yaw, pitch), realized camera position rounded to two decimal places, frame intervals in milliseconds, average renderer counters and color-sample count. The first five views follow #398. The others cover the Hagenah fountain, Red Gym, the Carillon, gardens and a backlit canopy from the tree transition regression.
+
+We built temporary QA copies of both production clients. Each fixed the internal target to 1920 × 1080, bypassed the render interval check, paused the normal loop during relocation, and exposed the game object for observation. Play solo in a 16:9 viewport with High, clear fall morning, walking mode and ray tracing off. Call the existing arrival routine for each pose, restart the live loop, allow two seconds to warm up and sample five seconds of foreground frames. Verify the canvas, primary target, quality and backend throughout the sweep. The checks at the start and end of each window included matching the counter increase to frame changes, plus native submissions on WebGPU. WebGL 2 ran first. Color targets used two samples on main and one on staging. This test includes scene and rendering changes across branches. It does not isolate a backend speedup.
+
 ## Integration build at 4K
 
 Using [staging f6e1201](https://github.com/odysa/madverse/tree/f6e12012d9917dc2f81187f3dcea711297f6775f), including [main 1904a8b](https://github.com/odysa/madverse/tree/1904a8bc629971a73d87abf019e283b874e0745c), we measured both backends at five stationary cameras. The equal-weight mean went from **99.89 to 119.90 FPS (+20.0%)**. State Street had the largest difference (+54%). The Terrace reached the callback ceiling on both paths.
