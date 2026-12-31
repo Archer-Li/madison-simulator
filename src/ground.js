@@ -440,6 +440,10 @@ function splat(world,x,z,scale){
 }
 
 export function terrainGeo(w,x,z,step,scale){
+  // An 8 m grid is the coarsest one with a column at the west stair
+  // joint (x=-24). Keep it on these two tiles so the 2 m boundary fans
+  // do not fold back when fitting the landing.
+  if(x===-128&&(z===-128||z===0))step=Math.min(step,8);
   const n=128/step,m=n+1;
   const positions=[],normals=[],uv=[],indices=[];
   const dto=scale*128+4;
@@ -517,6 +521,9 @@ export function buildGround(w,light,x,z,lod,walk){
   shader.uniforms.morphDirection={value:0};
   const m=new T.Mesh(g,shader);m.userData.dispose=()=>{t.dispose();bank?.dispose();shader.dispose()};
   m.userData.morphFrom=old=>{
+    if(g.userData.step===old.geometry.userData.step){
+      old.material.uniforms.morphDirection.value=0;return
+    }
     const entering=g.userData.step<old.geometry.userData.step;
     const [fine,coarse]=entering?[m,old]:[old,m];
     coarse.material.uniforms.morphDirection.value=0;

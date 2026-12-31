@@ -994,7 +994,18 @@ fn surface(i:Vary,front:bool)->vec4f {
         let bars=smoothstep(max(vec2f(0.),vec2f(size)-.44*px),vec2f(size)+.44*px,edge);
         window=bars.x*bars.y;
         color=select(vec3f(.788,.769,.676),vec3f(.165,.198,.177),id== -14||id== -26);
-        if(id== -26){
+        if(id== -15){
+          // Pressed glass blocks scatter light. Match the frosted joints
+          // and rolled surface in windowSurface without a visible room.
+          let grain=paletteAt(37,wall*1.724).rg;
+          let block=mix(.5,campusHash(floor(uv)),1.-smoothstep(.12,.48,max(px.x,px.y)));
+          let rim=smoothstep(.056,.223,min(edge.x,edge.y));
+          let frost=vec3f(.57,.637,.594)*(.66+.34*grain.r+.11*block)*(.83+.19*rim)
+            +vec3f(.056,.086,.11)*smoothstep(.09,.27,grain.g);
+          color=mix(vec3f(.719,.722,.661),frost,window);
+          rough=mix(.81,.58,window);
+          window=0.;
+        }else if(id== -26){
           let diag=abs(fract(vec2f(uv.x+uv.y,uv.x-uv.y)+.5)-.5);
           window*=smoothstep(.007,.034+max(px.x,px.y)*.56,min(diag.x,diag.y));
         }

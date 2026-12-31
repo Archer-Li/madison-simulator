@@ -47,13 +47,13 @@ export function fitLandings(w,x,z,step,points,normals,uv,indices,scale){
   };
   const parkRow=Math.max(step,Math.floor(parkStart/step)*step);
   for(let i=0;i<points.length/3;i++){
-    let X=points[3*i],row=points[3*i+2],p;
-    // Only the coarsest grid lacks a column at the end of the west stairs.
-    if(step===16&&X===-16&&Math.abs(row)<=16)X=west.edge;
-    if(X>=64&&X<=144&&row===parkRow)p=[X,deckLevel,parkStart];
+    const X=points[3*i],row=points[3*i+2];
+    let p;
+    // Both sides of the x=128 seam have samples every two metres.
+    // Fit its actual 10 m sample, not the coarser interior row.
+    if(X>=64&&X<=144&&row===(X===128?10:parkRow))p=[X,deckLevel,parkStart];
     else if((X===west.edge&&row>=-14&&row<=8)||(X===144&&row>=0&&row<=8)||
       (X===64&&row>=12&&row<=40))p=node(w,X,row);
-    else if(X!==points[3*i])p=[X,w.altitude(X,row),row];
     // Carry the ramp breaks across the approach without moving the
     // original survey rows elsewhere on the trail or in Alumni Park.
     else if((X<west.edge&&X>=-32&&trail.has(row))||(X>64&&X<=72&&park.has(row))){

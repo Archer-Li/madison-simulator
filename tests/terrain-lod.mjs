@@ -33,3 +33,28 @@ for(const [i,g] of tiles.entries()){
   for(let k=0;k<d.length;k++)if([0,-128].includes(p.getX(k))||[128,256].includes(p.getZ(k)))assert.equal(d[k],0)
  }
 }
+
+// Stress the surveyed landings where moving an entire coarse row would
+// invert fan triangles. Adjacent cells may have different detail levels.
+for(const [x,z] of [[-128,-128],[-128,0],[0,0],[128,0]]){
+  let reference;
+  for(const step of [2,4,8,16]){
+    const g=terrainGeo(w,x,z,step,1),p=g.attributes.position;
+    const edge=[];
+    for(let k=0;k<p.count;k++){
+      const X=p.getX(k),Z=p.getZ(k);
+      if(X===x||X===x+128||Z===z||Z===z+128)edge.push([X,p.getY(k),Z])
+    }
+    if(!reference)reference=edge.sort();
+    assert.deepEqual(edge.sort(),reference,'landing edge at '+[x,z,step]);
+    let area=0;
+    for(let k=0;k<g.index.count;k+=3){
+      const [a,b,c]=g.index.array.subarray(k,k+3);
+      const t=(p.getZ(b)-p.getZ(a))*(p.getX(c)-p.getX(a))-(p.getX(b)-p.getX(a))*(p.getZ(c)-p.getZ(a));
+      assert(t>0,'inverted landing triangle at '+[x,z,step,k]);
+      area+=t/2
+    }
+    assert.equal(area,128*128)
+  }
+}
+console.log('All landing LODs share edges and preserve winding');
