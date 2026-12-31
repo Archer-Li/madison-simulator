@@ -88,6 +88,9 @@ function auditBuild(){
 async function smoke(browser,backend){
   const server=await preview({mode:'lab',build:{outDir:output},preview:{host:'127.0.0.1',port:0}});
   const page=await browser.newPage({viewport:{width:670,height:400},hasTouch:process.env.COMPACT==='1'});
+  if(process.env.COMPACT==='1')await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'deviceMemory',{value:4})
+  });
   const errors=[];
   page.on('pageerror',e=>{errors.push(e.message);console.error(e)});
   page.on('console',m=>{
@@ -110,7 +113,7 @@ async function smoke(browser,backend){
     assert(await page.locator('#madison-inspector #command').isVisible());
     await page.keyboard.press('Alt+KeyJ');
     assert(!await page.locator('#madison-inspector #command').isVisible());
-    if(backend==='webgl'){
+    if(backend==='webgl2'){
       assert(await page.evaluate(()=>!!__lightLab.game.perf));
       assert(await page.evaluate(()=>!document.querySelector('#madison-inspector').shadowRoot.activeElement));
       await page.keyboard.press('Shift+KeyP');
@@ -206,8 +209,9 @@ async function smoke(browser,backend){
 
 auditBuild();
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
-  args:['--no-sandbox','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--ignore-gpu-blocklist','--enable-unsafe-webgpu','--use-angle=swiftshader']});
+  args:['--no-sandbox','--enable-gpu','--enable-features=Vulkan,WebGPUService',
+    '--use-vulkan=swiftshader','--disable-vulkan-surface','--enable-unsafe-swiftshader','--disable-dev-shm-usage','--ignore-gpu-blocklist','--enable-unsafe-webgpu','--use-angle=swiftshader']});
 try{
   await compile(browser);
-  if(!process.argv.includes('--shaders'))await smoke(browser,process.env.RENDERER||'webgl')
+  if(!process.argv.includes('--shaders'))await smoke(browser,process.env.RENDERER||'webgl2')
 }finally{await browser.close()}

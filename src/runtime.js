@@ -55,25 +55,14 @@ const label=gl=>{
   const debug=gl.getExtension('WEBGL_debug_renderer_info');
   return debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'';
 };
-function softwareRasterizer(){
-  // A tiny context can identify a software GPU before committing the game
-  // canvas to full-screen multisampling for the entire visit.
-  const probe=document.createElement('canvas');
-  probe.width=probe.height=1;
-  const gl=probe.getContext('webgl2');
-  if(!gl)return false;
-  const soft=/swiftshader|llvmpipe|software rasterizer|basic render/i.test(label(gl));
-  gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return soft
-}
 // About three degrees. A smaller step of the sun blends into the last frame.
 const SUN_JUMP=.0027;
 export class Runtime{
   constructor(canvas,state,settings,audio,toast){
     Object.assign(this,{canvas,state,settings,audio,toast});
     const backend=new URLSearchParams(location.search).get('renderer');
-    this.gpuRequested=backend==='hybrid'&&!!navigator.gpu;
-    this.nativeRequested=(backend==='native'||backend==='webgpu')&&!!navigator.gpu;
+    // Select one renderer per visit. Never probe WebGL on a WebGPU visit.
+    this.nativeRequested=backend!=='webgl2'&&!!navigator.gpu;
     if(!this.nativeRequested)this.openGL();
     this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(64,innerWidth/innerHeight,.065,11200);
     this.shadowEye=new T.Vector3();
@@ -81,15 +70,15 @@ export class Runtime{
     this.q=this.quality();
   }
   openGL(){
-    const {canvas,gpuRequested:hybrid}=this;
-    this.software=softwareRasterizer();
-    const ctx=canvas.getContext('webgl2',{antialias:false,powerPreference:'high-performance',alpha:hybrid,premultipliedAlpha:!hybrid});
-    if(!ctx)throw new Error('This browser needs WebGL 2. Try enabling hardware acceleration or using a current version of Chrome, Firefox, Edge or Safari.');
-    this.software=this.software||/swiftshader|llvmpipe|software rasterizer|basic render/i.test(label(ctx));
+    const {canvas}=this;
+    this.nativeRequested=false;
+    const ctx=canvas.getContext('webgl2',{antialias:false,powerPreference:'high-performance',alpha:false});
+    if(!ctx)throw new Error('No supported renderer available. This browser needs WebGPU or WebGL 2. Try enabling hardware acceleration or using a current version of Chrome, Firefox, Edge or Safari.');
+    this.software=/swiftshader|llvmpipe|software rasterizer|basic render/i.test(label(ctx));
     this.frames=this.software?new FrameGate(ctx):null;
-    this.renderer=new T.WebGLRenderer({canvas,context:ctx,premultipliedAlpha:!hybrid});
+    this.renderer=new T.WebGLRenderer({canvas,context:ctx});
     this.renderer.info.autoReset=false;
-    canvas.dataset.backend='webgl'
+    canvas.dataset.backend='webgl2'
   }
   async prepare(inside=false){
     if(this.nativeRequested){
@@ -174,12 +163,6 @@ export class Runtime{
     if(this.native)this.rays.failed=true;
     this.optics=this.native?.optics??new Optics(this.renderer,light.sun,this.software,this.compact,light);
     this.optics.game=this;
-    if(this.gpuRequested){
-      try{
-        const {connectGPU}=await import('./webgpu-game.js');
-        this.optics.gpu=await connectGPU(this.optics)
-      }catch(error){console.warn('Using WebGL 2',error)}
-    }
     await breathe();
     this.threaded=threaded;
     if(!inside){
@@ -451,7 +434,6 @@ export class Runtime{
       if(this.native){
         renderer.begin();renderer.render(this.interior.scene,camera)
       }else{
-        this.optics.gpu?.hide();
         this.optics.renderInterior(this.interior.scene,camera,q)
       }
       perf?.beginPass('overlay');
@@ -465,10 +447,9 @@ export class Runtime{
     meter.value+=((force&&!save)?1:1-Math.exp(-dt*settling))*(target-meter.value);
     this.spray.update(camera,this.time,this.canvas.height,this.settings.reduce);
     this.leaves.update(x,z,this.settings.reduce||light.u.foliageYear.value.w>0);
-    if(this.native||this.optics.gpu?.active){
+    if(this.native){
       this.precipitation.update(null,q);
-      this.renderer.updateWeather?.(this,dt);
-      this.optics.gpu?.updateWeather(this,dt)
+      this.native.updateWeather(this,dt)
     }else this.precipitation.update(this.outlook?.falling,q);
     this.regattaMarks?.update(this.time);
     this.flock?.render();

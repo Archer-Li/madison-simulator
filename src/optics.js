@@ -286,7 +286,7 @@ export class Optics{
   }
   targets(w,h,q,still=-1){
     const baseSamples=this.software||this.compact||q<2?0:4;
-    const temporal=q>0||!!this.autoAA||!!this.lens||!!this.gpu?.active;
+    const temporal=q>0||!!this.autoAA||!!this.lens;
     const interactiveTwo=!!(baseSamples&&this.highlightSupport.two&&!this.capturing&&still<0);
     // Evaluate HDR eligibility at the interactive 2x sample count so Retina High
     // (~4.88M px) keeps both 2x MSAA and RGBA16F instead of falling back to 4x 8-bit.
@@ -366,8 +366,6 @@ export class Optics{
   render(scene,cam,time,q,still=-1){
     const {renderer:r,u}=this;
     this.targets(r.domElement.width,r.domElement.height,q,still);
-    const gpu=this.gpu?.active&&still<0&&!this.capturing&&!this.lens&&!this.photo?this.gpu:null;
-    if(!gpu)this.gpu?.hide();
     this.temporal.start(cam,this.image.width,this.image.height,still);
     u.frameTime.value=time;u.quality.value=q;
     // Frames with no history, sample coverage or photo exposures need
@@ -392,8 +390,7 @@ export class Optics{
     perf?.endPass('reflect');
     perf?.beginPass('main');
     r.setRenderTarget(this.image);
-    if(gpu)gpu.drawWithoutParticles(this.game,()=>r.render(scene,cam));
-    else r.render(scene,cam);
+    r.render(scene,cam);
     perf?.endPass('main');
     perf?.beginPass('raylight');
     this.rays.render(cam,q,still);
@@ -401,19 +398,6 @@ export class Optics{
     perf?.beginPass('post');
     this.layer.material=this.local?this.localFilter:this.filter;r.setRenderTarget(this.low);r.render(this.pass,this.flat);
     this.layer.material=this.local?this.localFinish:this.final;
-    if(gpu){
-      const mix=u.historyMix.value;
-      try{
-        u.historyMix.value=0;u.previous.value=null;
-        r.setRenderTarget(null);r.render(this.pass,this.flat);
-        gpu.draw(cam,mix);this.temporal.finish(cam);
-        perf?.endPass('post');
-        return
-      }catch(error){
-        gpu.fail(error);
-        this.layer.material=this.local?this.localFinish:this.final
-      }finally{u.historyMix.value=gpu.active?mix:0}
-    }
     r.setRenderTarget(this.temporal.buffers?.[0]||null);r.render(this.pass,this.flat);
     if(this.temporal.buffers){
       if(still<0||still===3){

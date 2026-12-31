@@ -106,7 +106,7 @@ function link(){
  const n=pos(),url=new URL(location.pathname,location.origin);
  if(lab().resolutionLock!=='auto')url.searchParams.set('resolution',lab().resolutionLock);
  if(lab().uncapped)url.searchParams.set('uncapped','1');
- url.searchParams.set('qa',here());url.searchParams.set('view',n.view);url.searchParams.set('freeze',Number(n.frozen));url.searchParams.set('renderer',n.backend==='WebGPU'?'webgpu':'webgl');for(const [k,v] of Object.entries(settings))if(k!=='clock')url.searchParams.set('lab'+k,String(v));return url.href
+ url.searchParams.set('qa',here());url.searchParams.set('view',n.view);url.searchParams.set('freeze',Number(n.frozen));url.searchParams.set('renderer',n.backend==='WebGPU'?'webgpu':'webgl2');for(const [k,v] of Object.entries(settings))if(k!=='clock')url.searchParams.set('lab'+k,String(v));return url.href
 }
 async function queue(list,each){
  if(!Array.isArray(list)||!list.length||list.length>5000)throw Error('Expected 1–5000 locations');
@@ -414,7 +414,7 @@ for(let i=0;i<3;i++)el('#tab'+i).onclick=()=>{
 // This panel only observes game initialization and never opens a second device.
 function startup(){
  const g=lab()?.game,selected=params.get('renderer');
- return {build:'V22 test',requested:['native','webgpu','webgl','hybrid'].includes(selected)?selected:'default',active:g?.renderer?(g.native?'WebGPU':'WebGL 2'):'No active renderer',secure:globalThis.isSecureContext===true,webgpuAPI:!!globalThis.navigator?.gpu,webgl2API:typeof WebGL2RenderingContext!=='undefined',viewport:[window.innerWidth,window.innerHeight],pixelRatio:window.devicePixelRatio,invalid:!!fault,events:events.slice()}
+ return {build:'V22 test',requested:['webgpu','webgl2'].includes(selected)?selected:'default',active:g?.renderer?(g.native?'WebGPU':'WebGL 2'):'No active renderer',secure:globalThis.isSecureContext===true,webgpuAPI:!!globalThis.navigator?.gpu,webgl2API:typeof WebGL2RenderingContext!=='undefined',viewport:[window.innerWidth,window.innerHeight],pixelRatio:window.devicePixelRatio,invalid:!!fault,events:events.slice()}
 }
 function startupUI(){
  const title=document.getElementById('title');if(!title)return;

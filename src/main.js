@@ -766,7 +766,7 @@ function playLocal(id){
 function playPool(){
   if(view!=='game'||!indoors.nearTable())return;
   stop();view='pool';
-  pool??=new PoolSession({audio,mute:()=>dispatch('sound'),reduce:()=>settings.reduce,leave:()=>screen('game')});
+  pool??=new PoolSession({game,audio,mute:()=>dispatch('sound'),reduce:()=>settings.reduce,leave:()=>screen('game')});
   if(import.meta.env.DEV)game.pool=pool;
   try{pool.open();track('minigame_opened',{game:'pool'})}
   catch(err){

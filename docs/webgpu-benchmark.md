@@ -1,6 +1,20 @@
 # Desktop WebGL 2 and WebGPU comparison
 
-## Matched build comparison after the visual fixes
+## Isolated backends in the same build
+
+Run `node scripts/build-backend-benchmark.mjs` from the project root. Serve `dist-benchmark` on localhost or HTTPS. Open `compare.html?renderer=webgl2` and `compare.html?renderer=webgpu` one at a time. Select **Play solo**, then **Run five views**. Keep the tab in front. Repeat in reverse order. Use a fresh page for each run.
+
+Both links load the same production game with QA hooks for target size, the morning clock, the render interval and the camera route. These hooks are excluded from normal builds. The harness rejects another graphics API at context creation, checks the active renderer and primary target, and discards software, hidden or incomplete runs. Each view warms up for two seconds. The next five seconds use changes to the game's frame counter divided by elapsed wall time. P95 describes intervals between rendered frames as observed by the browser. The display refresh limit and GPU backpressure still apply.
+
+The route covers the Terrace, Lakeshore, Bascom, State Street and Lake Mendota. It measures stationary outdoor gameplay on High with ray tracing off. It does not exercise activities or compare identical anti-aliasing workloads. WebGPU uses single-sample rendering and a spatial resolve. WebGL 2 chooses MSAA according to its pixel budget and supports temporal reconstruction.
+
+For regression tests set `CHROME` to a WebGPU-capable Chromium executable. Run `node tests/gpu-runtime.mjs`, `node tests/native-motorcycle.mjs` and `node tests/native-activities.mjs`. The activity comparison uses controlled backgrounds. The motorcycle test exercises the full campus.
+
+## Historical results
+
+The following measurements predate backend isolation. They cannot establish current performance.
+
+### Matched build comparison after the visual fixes
 
 [Main 1904a8b](https://github.com/odysa/madverse/tree/1904a8bc629971a73d87abf019e283b874e0745c) used WebGL 2. [candong/staging c12cb13](https://github.com/odysa/madverse/tree/c12cb1364b07964a8426d7d3d26b56c21fae6b73) used native WebGPU with the tree wells, path and lettering fixes. One desktop Chrome session on 2026-12-31 gave the following equal-weight means.
 
@@ -66,7 +80,7 @@ On the same desktop in Chrome, we used High, full 3840 × 2160 internal color ta
 
 The High preset here uses four WebGL samples versus a single-sample WebGPU color target. Scene counters differ, notably on State Street. The counters come from each renderer's own bookkeeping and may cover different passes. These comparisons describe two complete implementations. They cannot isolate API cost, establish equivalent image quality or measure CPU submission time. They also do not establish the hardware matrix requested in [#398](https://github.com/odysa/madverse/issues/398).
 
-To repeat, run `npm run build:lab`, then `npm run preview:lab`. Open `route.html?renderer=webgl`, choose **Play solo**, then **Run five views**. Keep the page visible through completion. Repeat with `renderer=webgpu`. The [route](../devtool/lab/route.html) checks dimensions, backend, quality, foreground state, game frame counts and WebGPU submissions. The deployed lab uses local build identifier `d7adef7` for the source mirrored at `f6e1201`.
+To repeat, run `npm run build:lab`, then `npm run preview:lab`. Open `route.html?renderer=webgl2`, choose **Play solo**, then **Run five views**. Keep the page visible through completion. Repeat with `renderer=webgpu`. The [route](../devtool/lab/route.html) checks dimensions, backend, quality, foreground state, game frame counts and WebGPU submissions. The deployed lab uses local build identifier `d7adef7` for the source mirrored at `f6e1201`.
 
 ## Earlier V22 candidate
 
@@ -100,7 +114,7 @@ At 6K without the minimum interval, WebGL 2 had a P95 frame interval of 38.9 ms 
 
 ### Repeating the two candidate views on the integration branch
 
-Run `npm run build:lab` and `npm run preview:lab`. Open `lighting-lab.html?renderer=webgpu&quality=high&rt=off&resolution=4k&uncapped=1` on the preview origin. Use `renderer=webgl` for the comparison. Omit `uncapped=1` for the normal gate. Select `5k` or `6k` only on hardware that supports the target. For 1080p adjust the viewport and verify the actual internal target. High can supersample beyond the CSS viewport. See the [lab controls](../devtool/lab/README.md).
+Run `npm run build:lab` and `npm run preview:lab`. Open `lighting-lab.html?renderer=webgpu&quality=high&rt=off&resolution=4k&uncapped=1` on the preview origin. Use `renderer=webgl2` for the comparison. Omit `uncapped=1` for the normal gate. Select `5k` or `6k` only on hardware that supports the target. For 1080p adjust the viewport and verify the actual internal target. High can supersample beyond the CSS viewport. See the [lab controls](../devtool/lab/README.md).
 
 Use a 16:9 viewport, start a solo outdoor session and run the same two poses. Use `madison.lights({hour:9,weather:'sunny',bloom:true})`, then await `madison.go(pose,{view:0,freeze:false})`. Verify `madison.stats()` reports the intended backend, pacing, canvas, render target and live animation. Sample its frame counter over wall time. Check for fallback and frame counter resets after each run. Record the commit, GPU, browser version and viewport alongside new data. Keep candidate and integration results separate.
 

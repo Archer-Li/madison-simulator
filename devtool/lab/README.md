@@ -24,7 +24,7 @@ Select a channel in the Light Lab panel or enter `view 11` for albedo. Use `chan
 
 ## Repeating a view
 
-Append `?renderer=webgpu&quality=high&qa=r18c21/W&view=62&freeze=1` to the developer page. Use `renderer=webgl` for WebGL. The Copy link button records the pose and overrides. Browser automation can await `madison.go('r18c21/W',{view:62,freeze:true})`, then read `madison.stats()` and `madison.here()`.
+Append `?renderer=webgpu&quality=high&qa=r18c21/W&view=62&freeze=1` to the developer page. Use `renderer=webgl2` for WebGL 2. The Copy link button records the pose and overrides. Browser automation can await `madison.go('r18c21/W',{view:62,freeze:true})`, then read `madison.stats()` and `madison.here()`.
 
 Use `resolution=4k`, `5k`, or `6k` for 3840 × 2160, 5120 × 2880, or 6144 × 3456. Check device limits before testing large targets. Add `uncapped=1` to skip the game’s minimum frame interval in this lab. Browser refresh and the renderer’s in-flight frame limit still apply. The canvas stays at the requested resolution as the viewport changes. The projection follows the CSS viewport. Use a 16:9 viewport for square-pixel captures. The override leaves the normal quality and effect settings intact. Check both `resolution` and `renderTarget` in `stats`, and check the actual backend in case a device fell back to WebGL. Reduced-resolution passes such as bloom keep their usual scale.
 
@@ -38,4 +38,4 @@ The Vite lab plugin checks the source locations it changes. When shader code cha
 
 ## Desktop comparison
 
-After building the lab, open `route.html?renderer=webgl` on the preview site. Start exploring in solo mode, then select **Run five views** and keep the tab visible. Repeat with `renderer=webgpu`. The page pins the full-resolution color target to 3840 × 2160. It measures two seconds of warm-up followed by six seconds of normal game rendering per stop. It rejects hidden tabs, fallback, missing draws, unexpected target sizes and mismatches between WebGPU submissions and the game frame counter. The draw counters are renderer-specific. Consult [the benchmark notes](../../docs/webgpu-benchmark.md) before interpreting them.
+After building the lab, open `route.html?renderer=webgl2` on the preview site. Start exploring in solo mode, then select **Run five views** and keep the tab visible. Repeat with `renderer=webgpu`. The page pins the full-resolution color target to 3840 × 2160. It measures two seconds of warm-up followed by six seconds of normal game rendering per stop. It rejects hidden tabs, fallback, missing draws, unexpected target sizes and mismatches between WebGPU submissions and the game frame counter. The draw counters are renderer-specific. Consult [the benchmark notes](../../docs/webgpu-benchmark.md) before interpreting them.

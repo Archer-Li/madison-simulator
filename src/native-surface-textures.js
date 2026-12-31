@@ -132,5 +132,11 @@ export async function createSurface(device,game){
     updates.get(image)?.();
     return cache.get(image)??bind(image,null,u?.grassMap?.value,u?.shoulders?.value)
   }
-  return {layout,group,forMaterial,destroy(){lawn.destroy();for(const dispose of live)dispose()}}
+  // A dedicated shader (e.g. the motorcycle's animated instruments) can
+  // share the same upload, mip generation and disposal as the city.
+  function texture(image){
+    updates.get(image)?.();
+    return sheet(image)
+  }
+  return {layout,group,forMaterial,texture,destroy(){lawn.destroy();for(const dispose of live)dispose()}}
 }

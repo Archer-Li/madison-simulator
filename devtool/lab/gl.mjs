@@ -1,7 +1,6 @@
 import {patch} from './instrument.mjs';
 
-// Tap the actual display path. Diagnostics must bypass history and the
-// optional hybrid presenter, or a previous view blends into the next one.
+// Tap the actual display path. Bypass history so previous views cannot bleed into diagnostics.
 export function instrumentGL(file,source){
   const {before,after,edit,result}=patch(file,source);
   if(file==='runtime.js'){
@@ -59,15 +58,14 @@ uniform float lmGain,lmBloom;`);
   after('  color=tone(color);','  if(lmScreen>=35&&lmScreen<=38){gl_FragColor=vec4(color,1.);return;}');
   before('  color=resolve(color,rawDepth,center.rgb,taps);','  if(lmScreen==46){gl_FragColor=vec4(color,1.);return;}');
   after('    this.u={','      lmScreen:{value:0},lmGain:{value:1},lmBloom:{value:1},');
-  before('    const gpu=this.gpu?.active&&still<0',`
+  after('    this.targets(r.domElement.width,r.domElement.height,q,still);',`
     const lab=globalThis.__lightLab;
     u.lmScreen.value=lab.mode;
     u.lmBloom.value=lab.game?.settings?.bloom===false?0:1;
     u.lmGain.value=lab.raw||lab.mode===11?1:Math.sqrt(lab.gain);
     if(lab.mode){this.temporal.reset();u.historyMix.value=0;}`);
-  edit('const gpu=this.gpu?.active&&still<0','const gpu=!lab.mode&&this.gpu?.active&&still<0');
-  before('    if(gpu)gpu.drawWithoutParticles','    lab.drawing=true;try{');
-  after('    else r.render(scene,cam);','    }finally{lab.drawing=false}');
+  edit('    r.render(scene,cam);\n    perf?.endPass(\'main\');',
+    '    lab.drawing=true;try{r.render(scene,cam)}finally{lab.drawing=false}\n    perf?.endPass(\'main\');');
   edit('    r.setRenderTarget(this.temporal.buffers?.[0]||null);','    r.setRenderTarget(lab.mode?null:this.temporal.buffers?.[0]||null);');
   before('    this.temporal.start(cam,this.image.width,this.image.height,still);','    if(!lab.mode)');
   edit('    if(this.temporal.buffers){','    if(!lab.mode&&this.temporal.buffers){');

@@ -13,14 +13,14 @@ pre{margin:0 2vw;font:13px/1.55 monospace;white-space:pre-wrap}
 output{color:#f6d981}small{color:#b7c4c2}
 pre{overflow-wrap:anywhere}
 </style>
-<header><h1>Madverse · Campus route · 4K</h1><a href="?renderer=webgl">WebGL 2</a><a href="?renderer=webgpu">WebGPU</a><button id="run">Run five views</button></header>
+<header><h1>Madverse · Campus route · 4K</h1><a href="?renderer=webgl2">WebGL 2</a><a href="?renderer=webgpu">WebGPU</a><button id="run">Run five views</button></header>
 <div id="stage"><iframe title="Lighting Lab"></iframe></div>
 <footer><output id="note">Start exploring, then run the sweep.</output><small>Uncapped · High · 1× · RT off · Sunny · 09:00 · 2 s warm-up · 6 s per view · Keep this tab visible.</small></footer>
 <pre id="results"></pre>
 <script type="module">
 const $=id=>document.getElementById(id);
 const f=document.querySelector('iframe'),stage=$('stage'),run=$('run'),note=$('note'),out=$('results');
-const opts=new URLSearchParams(location.search),gpu=opts.get('renderer')==='webgpu';
+const opts=new URLSearchParams(location.search),gpu=opts.get('renderer')!=='webgl2';
 const size=[3840,2160];
 const scenes={
   Terrace:'41.15,30.75,359,-6,walk',
@@ -36,7 +36,7 @@ function fit(){
   f.style.transform='translate(-50%, -50%) scale('+Math.min(stage.clientWidth/w,stage.clientHeight/h)+')';
 }
 fit();addEventListener('resize',fit);
-f.src='./lighting-lab.html?uncapped=1&resolution=4k&renderer='+(gpu?'webgpu':'webgl')+'&quality=high&rt=off';
+f.src='./lighting-lab.html?uncapped=1&resolution=4k&renderer='+(gpu?'webgpu':'webgl2')+'&quality=high&rt=off';
 document.addEventListener('visibilitychange',()=>{if(document.hidden)visible=false});
 const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(performance.now())));
 const rnd=x=>Math.round(x*100)/100;

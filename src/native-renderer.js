@@ -1,12 +1,12 @@
 import {packLawn} from './native-lawn.js';
-import {Frustum,Matrix4,Vector3,WebGLRenderer} from 'three';
+import {Frustum,Matrix4,Vector3} from 'three';
 import {gpuTiming} from './native-timing.js';
 import {MeshCache} from './native-mesh.js';
 import {classify,depthKind} from './native-surface.js';
 import {pipelines} from './native-passes.js';
 import {ClusterLight} from './cluster-light.js';
 import {updateParticles,particleState} from './particles.js';
-import {followSun} from './light-grid.js';
+import {MotorcyclePass} from './native-motorcycle.js';
 import {DistrictView} from './district-view.js';
 import {nativeEnvironment,updateEnvironment,nativeShadows} from './native-environment.js';
 import {ranges} from './cascades.js';
@@ -24,7 +24,8 @@ export async function openNative(canvas,allowSoftware=false){
   const stats=new URLSearchParams(location.search).get('stats')==='1';
   const requiredFeatures=stats&&adapter.features.has('timestamp-query')?['timestamp-query']:[];
   const d=await adapter.requestDevice({requiredFeatures});
-  return new NativeRenderer(canvas,d,adapter.info)
+  try{return new NativeRenderer(canvas,d,adapter.info)}
+  catch(error){d.destroy();throw error}
 }
 
 class NativeRenderer{
@@ -76,52 +77,10 @@ class NativeRenderer{
     this.restarting=true;
     console.warn('WebGPU device unavailable',reason);
     const url=new URL(location.href);
-    url.searchParams.set('renderer','webgl');location.replace(url)
+    url.searchParams.set('renderer','webgl2');location.replace(url)
   }
   setSize(w,h){this.domElement.width=w;this.domElement.height=h}
-  // Keep the bike's animated GLSL instruments and rear cameras, and
-  // the throwing game's custom board and bag shaders, on a transparent
-  // WebGL layer. A single lazy context serves both activities.
-  activity(w=this.domElement.width,h=this.domElement.height){
-    if(!this.gl){
-      const canvas=document.createElement('canvas');
-      canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
-      canvas.dataset.activity='webgl';
-      canvas.setAttribute('aria-hidden','true');
-      this.gl=new WebGLRenderer({canvas,alpha:true});
-      this.domElement.after(canvas)
-    }
-    const gl=this.gl,canvas=gl.domElement;
-    if(canvas.width!==w||canvas.height!==h)gl.setSize(w,h,false);
-    canvas.hidden=false;
-    gl.setRenderTarget(null);gl.clear(true,true,true);
-    return gl
-  }
-  cockpit(cam){
-    const gl=this.activity(),{light}=this.game;
-    // GPUTexture views cannot be sampled by WebGL sampler2DShadow.
-    // Reuse the city's cached 40 m sun cells and the same tree cutouts
-    // in both the cockpit and the two rear-view cameras.
-    const {distant,u,sun}=light;
-    // The native far cascade already rebuilt the casters this frame.
-    // Do not dispose their buffers while its encoder is still open.
-    const {scene,camera,target}=distant;
-    const x=Math.round(cam.position.x/40)*40,z=Math.round(cam.position.z/40)*40;
-    const key=x+'_'+z;
-    if(distant.cell!==key||this.mirrorCaster!==scene.children[0]){
-      this.mirrorCaster=scene.children[0];distant.cell=key;
-      followSun(camera,target,sun,x,Math.round(cam.position.y),z,350);
-      u.outsideVP.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-      gl.setRenderTarget(target);
-      try{gl.render(scene,camera)}finally{gl.setRenderTarget(null)}
-    }
-    u.shadows.value=u.outsideMap.value;
-    u.sunVP.value.copy(u.outsideVP.value);
-    return gl
-  }
-  hideActivity(){
-    if(this.gl)this.gl.domElement.hidden=true
-  }
+  cockpit(){return this.motorcycle??=new MotorcyclePass(this)}
   getRenderTarget(){return this.target}
   setRenderTarget(t){
     // Keep all dirty tiles of an atlas inside one render pass. Mobile GPUs
@@ -138,7 +97,6 @@ class NativeRenderer{
   updateWeather(game,dt){updateParticles(game,dt)}
   shadows(pos,force){nativeShadows(this.game,pos,force)}
   begin(){
-    this.hideActivity();
     updateEnvironment(this.game);
     const {device:d,domElement:{width:w,height:h},game:g,p}=this;
     this.timer?.begin(this.frames);
