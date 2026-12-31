@@ -19,6 +19,7 @@ import {addHenry,buildHenryHeight,henryFixtures,henryHeight,terrain} from './hen
 import {unionFloor,unionWall,summitGrade} from './landmark-floor.js';
 import {gradePorticoes,porticoRings} from './portico-floor.js';
 import {gradeDairy} from './babcock-steps.js';
+import {gradeMall,hagenah} from './hagenah-site.js';
 import {gradeDayton} from './dayton-grade.js';
 import {labTrees} from './deluca-site.js';
 import {libraryId,prepareLibrary,registerArcade} from './library-site.js';
@@ -215,9 +216,10 @@ export class Campus {
     yield;
     gradeDrive(this);
     gradeDayton(this);
+    gradeMall(this);
     preparePiers(this);
     this.setPiers(false);
-    this.circle(-300.52,186.88,1.5,"monument");this.circle(81.55,178.69,4.8,"fountain");
+    this.circle(-300.52,186.88,1.5,"monument");this.circle(hagenah.x,hagenah.z,hagenah.radius,"fountain");
     this.street=new Grid(40);
     this.paved=new Grid(40);
     for (const r of this.roads)this.street.extent(r,r[4],r[1]/2+2);
@@ -436,6 +438,7 @@ export class Campus {
     for(const r of this.street.get(x,z))if(r[0]!==5&&closest(r[4],x,z).dist<=r[1]*.5+.06)return r;
   }
   onLawn(x,z,clearOfRoad=false){
+    if((x-hagenah.x)**2+(z-hagenah.z)**2<hagenah.apron**2)return false;
     if(onStateMall(x,z)||isShore(x,z)||this.altitude(x,z)<.42||(!clearOfRoad&&this.roadway(x,z))||this.collide(x,z,.06))return false;
     for(const a of this.paved.get(x,z))if(inPolygon(a[1],x,z)){
       if(!this.islands.get(a)?.some(p=>inPolygon(p,x,z)))return false

@@ -1,6 +1,6 @@
 // Library Mall. Red granite surrounds a shallow 30-foot basin.
 // https://onwisconsin.uwalumni.com/a-fountain-loved-and-hated/
-export const hagenah={x:81.55,z:178.69,y:3.52,apron:5.97,radius:4.88,water:.29,nozzle:.911};
+export const hagenah={x:81.55,z:178.69,y:3.52,apron:5.97,radius:4.88,water:.29,nozzle:.911,tile:-57};
 
 // The raw 2 m survey includes the fountain itself as a metre-high hump.
 // Repair the common height samples, including the mesh under the apron.

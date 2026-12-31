@@ -1,3 +1,4 @@
+import {hagenah} from './hagenah-site.js';
 import * as T from 'three';
 import {clamp,closest,contains,TAU} from './geo.js';
 import {waterline} from './waterfront.js';
@@ -129,6 +130,8 @@ export function lawnEdges(w,X,Z,size){
     space(x,z,minimum=-Infinity){
       for(const p of beds)if(contains(p,x,z))return 0;
       let room=.6;
+      if(Math.abs(x-hagenah.x)<7&&Math.abs(z-hagenah.z)<7)
+        room=Math.min(room,Math.hypot(x-hagenah.x,z-hagenah.z)-hagenah.apron);
       for(const [a,b,u,v,inv,pad] of edges){
         const f=clamp(((x-a)*u+(z-b)*v)*inv);
         room=Math.min(room,Math.sqrt((x-a-f*u)**2+(z-b-f*v)**2)-pad);

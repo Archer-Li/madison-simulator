@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {createSpray} from './hagenah-water.js';
 import {BusRide} from './bus-ride.js';
 import {BusRiders} from './bus-riders.js';
 import {SolidTraffic} from './solid-traffic.js';
@@ -167,6 +168,7 @@ export class Runtime{
     await breathe();
     const light=this.light=new Light(this.renderer,null,this.q,world,bounce,{compact:this.compact,afternoon});
     light.software=this.software;
+    this.spray=createSpray(this.scene,light);
     plantMaterials(light);
     this.rays=new RayWorld(this);
     if(this.native)this.rays.failed=true;
@@ -461,6 +463,7 @@ export class Runtime{
     const meter=this.optics.u.exposure,target=exposureAt(light,camera.position)*(light.afternoon?1.061:1.);
     const settling=target>meter.value?1.304:2.897;
     meter.value+=((force&&!save)?1:1-Math.exp(-dt*settling))*(target-meter.value);
+    this.spray.update(camera,this.time,this.canvas.height,this.settings.reduce);
     this.leaves.update(x,z,this.settings.reduce||light.u.foliageYear.value.w>0);
     if(this.native||this.optics.gpu?.active){
       this.precipitation.update(null,q);

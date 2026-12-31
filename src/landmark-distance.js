@@ -3,6 +3,8 @@ import {common,material,objVert} from './light.js';
 import {sashShadow} from './landmark-reflections.js';
 import {wallField} from './building-masonry.js';
 import {windowField,apertureVertex} from './building-glazing.js';
+import {hagenah} from './hagenah-site.js';
+import {poolShader} from './hagenah-water.js';
 import {benchShader} from './landmark-bleachers.js';
 import {picketShader} from './landmark-pickets.js';
 
@@ -17,6 +19,7 @@ varying float vTile;
 #ifdef LANDMARK
 uniform sampler2D letterMask;
 ${letterShader}
+${poolShader}
 #endif
 
 ${wallField}
@@ -129,6 +132,9 @@ void main(){
   #ifdef LANDMARK
   else if(id==-12.){
     gl_FragColor=inscription(vUv,base,n,normalize(cameraPosition-vP),vP);
+    return;
+  }else if(id==${hagenah.tile}.){
+    gl_FragColor=vec4(fogged(hagenahPool(normalize(cameraPosition-vP)),vP),1.);
     return;
   }else if(id==-56.){
     // Keep the same dark shallows when using the lighter facade shader.

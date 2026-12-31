@@ -63,9 +63,9 @@ export async function createSpray(d){
   const data=new Float32Array(24),vp=new Matrix4(),frustum=new Frustum();
   const buffer=d.createBuffer({size:data.byteLength,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
   const group=d.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer}}]});
-  let spray,instances;
+  let instances;
   function draw(pass,game){
-    spray??=game.scene.getObjectByName('Hagenah fountain spray');
+    const spray=game.spray?.points;
     if(!spray?.visible)return;
     const {camera,canvas}=game,{geometry,material}=spray;
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);

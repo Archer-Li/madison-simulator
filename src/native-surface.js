@@ -3,6 +3,7 @@ import {vehicleWGSL} from './native-vehicles.js';
 import {swatches} from './outdoor-materials.js';
 import {architectureWGSL,streetWGSL} from './native-architecture.js';
 import {indoorWGSL} from './native-indoor.js';
+import {BLEACHERS} from './landmark-bleachers.js';
 import {hagenah} from './hagenah-site.js';
 import {roomStride} from './window-programs.js';
 export {createSurface} from './native-surface-textures.js';
@@ -575,14 +576,15 @@ fn surface(i:Vary,front:bool)->vec4f {
     }
   }else if(k==5){
     n=vec3f(0.,1.,0.);
-  }else if(id== -55){
+  }else if(id== ${hagenah.tile}){
     let p=point.xz;
     let offset=p-vec2f(${hagenah.x},${hagenah.z});
     let radius=length(offset);
-    let noise=paletteAt(31,offset*.38+vec2f(.025,-.039)*time).rg-.5;
-    let phase=radius*28.-time*6.7+noise.y*2.4;
+    let clock=select(0.,time,frame.wind.z>.001);
+    let noise=paletteAt(31,offset*.38+vec2f(.025,-.039)*clock).rg-.5;
+    let phase=radius*28.-clock*6.7+noise.y*2.4;
     let resolve=1.-smoothstep(1.,4.,fwidth(phase));
-    let wave=sin(phase)+.48*sin(radius*37.-8.*time+noise.x*5.);
+    let wave=sin(phase)+.48*sin(radius*37.-8.*clock+noise.x*5.);
     let ripple=(noise*.154+.059*wave*offset/max(radius,.25))*resolve;
     let normal=normalize(vec3f(ripple.x,1.,ripple.y));
     let reflection=campusSky(reflect(-view,normal));
@@ -747,6 +749,15 @@ fn surface(i:Vary,front:bool)->vec4f {
       let mask=textureSample(detailSheet,clamped,(cell+.017+fract(uv)*.966)*vec2f(.125,.08));
       if(mask.a<.285){discard;return vec4f(0.);}
       color*=.196+.98*mask.r;
+    }
+    if(id== ${BLEACHERS}){
+      // Match the paired rows and seams in landmark-bleachers.js.
+      let px=fwidth(uv);
+      let fine=1.-smoothstep(.16,.59,px.y);
+      let pairWeight=1.-smoothstep(.37,1.02,px.y);
+      let seam=1.-smoothstep(.01,.04+px.x,abs(fract(uv.x)-.5));
+      color*=.786+.328*cos(uv.y*6.2831853)*fine+.206*cos(uv.y*3.14159265)*pairWeight*(1.-fine)
+        -.135*(1.-smoothstep(.09,.41,px.x))*seam;
     }
     if(id== -50){
       // Match cutPickets in landmark-pickets.js, including the shaded recess

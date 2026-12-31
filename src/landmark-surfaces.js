@@ -11,6 +11,8 @@ import {distantFacade} from './landmark-distance.js';
 import {bondedSurface} from './building-masonry.js';
 import {apertureVertex,registerGlazing,glazingShader} from './building-glazing.js';
 import {counterMaps,counterShader} from './shop-windows.js';
+import {hagenah} from './hagenah-site.js';
+import {poolShader} from './hagenah-water.js';
 import {benchShader} from './landmark-bleachers.js';
 import {picketShader} from './landmark-pickets.js';
 
@@ -162,12 +164,17 @@ vec3 reflection(vec3 n,vec3 V,float detail){
 ${counterShader}
 ${glazingShader}
 ${bondedSurface}
+${poolShader}
 void main(){
   float id=floor(vTile+.5);
   vec3 d=cameraPosition-vP;
   float dist=length(d);
   vec3 V=d/max(.001,dist),n=normalize(vN);
   float detail=highQuality<.5?.52*(1.-smoothstep(12.,36.,dist)):1.-smoothstep(42.,91.,dist);
+  if(id==${hagenah.tile}.){
+    gl_FragColor=vec4(fogged(hagenahPool(V),vP),1.);
+    return;
+  }
   bool glass=id==-56.||id==-1.||(id<=-13.&&id>=-15.)||id==-26.;
   if(glass||id>=100.||(id>=16.&&id<=19.&&dist<103.)){
     vec3 pane;
@@ -328,6 +335,12 @@ void main(){
     base*=.945+fired*(.218+.892*(1.-smoothstep(3.,19.,dist)));
     base*=.846+.127*speckle.b+.167*weather;
   }else if(id==-30.){
+    if(vTile< -30.125){
+      float width=max(fwidth(vUv.x),.0001);
+      float edge=abs(fract(vUv.x+.5)-.5);
+      float joint=clamp((.5*width+.003-edge)/width,0.,min(1.,.006/width));
+      base*=1.-.63*joint;
+    }
     vec2 grain=mat2(.788,.616,-.616,.788)*p;
     float stone=tex(37.,grain*1.043).g;
     float flake=tex(31.,grain*1.373).r;
@@ -388,6 +401,7 @@ export function facadeMaterial(light,world){
   if(typeof document==='undefined'||!light.plants?.uniforms?.trees)return base;
   const shared=base.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/,'void campusSurface(){');
   const uniforms={...base.uniforms,...counterMaps(light),letterMask:{value:atlas(base)},
+    fountainTime:light.u.fountainTime,
     canopyAtlas:light.plants.uniforms.trees,treeGrid:{value:reflectionGrid(world)},wallGrid:{value:facadeGrid(world)}};
   const result=material(uniforms,apertureVertex(letterVertex(base.vertexShader)),shared+specular+reflectedFacadeShader+surfaceShader,letterBlend);
   result.defaultAttributeValues.opening=[0,0,0,0];
