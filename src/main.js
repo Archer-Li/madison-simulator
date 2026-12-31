@@ -504,6 +504,10 @@ async function prepare(startsInside=!!initialVisit){
       });
       enablePad($('#stick'),player,activity);
       rayOptions();
+      if(import.meta.env.MODE==='lab')globalThis.__lightLab.attach(game,{
+        state,player,settings,friends,mode,view:()=>view,
+        refresh:()=>{telemetry();atlas.projectLabels(game.camera,state,!game.interior)}
+      });
       if(import.meta.env.DEV)window.tour={game,state,player,atlas,guide,race,flock,friends,counters,indoors,enter,travel,settings,audio,view:()=>view};
     }catch(err){problem=err;console.error(err)}
   })();
@@ -1241,6 +1245,11 @@ function physics(now){
 function update(){
   queued=0;
   if(!active()||document.hidden)return;
+  if(import.meta.env.MODE==='lab'&&globalThis.__lightLab?.hold&&view==='game'){
+    lastDraw=lastTick=performance.now();
+    queued=requestAnimationFrame(update);
+    return
+  }
   const now=performance.now(),ms=now-lastDraw;
   const perf=profiling&&game?.perf?.active?game.perf:null;
   perf?.noteRaf(now);
