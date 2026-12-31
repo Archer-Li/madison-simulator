@@ -501,7 +501,7 @@ export class Runtime{
     perf?.endCpu('sim');
     perf?.beginCpu('stream');
     if(flying)this.stream.setReach(drone.reach);
-    const changed=this.stream.step(x,z,settle||(force&&!primed),camera);
+    const changed=this.stream.step(x,z,settle||(force&&!primed),camera,dt);
     perf?.endCpu('stream');
     perf?.beginCpu('sim');
     // Sailing uses the world camera. Never draw an outgoing cockpit

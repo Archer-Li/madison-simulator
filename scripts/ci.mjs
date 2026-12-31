@@ -35,7 +35,7 @@ const suites={
   shaders:{node:'shader-warmup native-lawn native-shadow native-timing webgpu-precipitation',browser:'ray-shaders'},
   optics:{browser:'optics'},
   indoors:{node:'dining-doors indoor indoor-stairs college-upper running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit',browser:'indoor-layout'},
-  foliage:{node:'tree-view street-canopy leaf-fall',browser:'leaf-lighting ray-shaders'},
+  foliage:{node:'tree-view tree-swap street-canopy leaf-fall',browser:'leaf-lighting lod-fade ray-shaders'},
   visitors:{node:'motorcycle motorcycle-garage motorcycle-sport motorcycle-tourer motorcycle-vfour motorcycle-racer motorcycle-cruiser motorcycle-cockpit motorcycle-mirrors human-gait night-crowd visitor-arrival visitor-wardrobe visitor-cast visitor-attention visitor-accessories visitor-reflections visitor-lens world-avatars characters',
     browser:'visitor-grip motorcycle-livery'}
 };

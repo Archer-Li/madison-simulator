@@ -85,7 +85,8 @@ test('shared paths select both sides; multiple inputs deduplicate work',()=>{
   for(const name of ['rathskeller-bake','redgym-bake','redgym-rays','college-bake','college-upper-bake','college-sight'])
     includes(select(['tests/'+name+'.mjs']).node,'bake-flags');
   const trees=select(['src/foliage.js']);
-  includes(trees.browser,'leaf-lighting ray-shaders');
+  includes(trees.browser,'leaf-lighting lod-fade ray-shaders');
+  includes(trees.node,'tree-swap');
   assert.ok(!trees.portable&&!trees.world&&!trees.film);
   // One file draws the shadows under people and under street furniture.
   includes(select(['src/life-shadows.js']).node,'roadside visitor-cast');

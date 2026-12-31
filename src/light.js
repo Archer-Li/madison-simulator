@@ -1,3 +1,4 @@
+import {treeMaterial} from './tree-fade.js';
 import * as T from 'three';
 import {followSun} from './light-grid.js';
 import {writeBlocker,readBlocker} from './penumbra.js';
@@ -354,7 +355,7 @@ export class Light {
     this.aim(BAKED_SUN[this.afternoon?'afternoon':'morning']);
     this.distantSun=this.sun.clone();
     this.distant=new DistantShadow(world,this.u);
-    this.solid=material(this.u,objVert,objFrag);
+    this.solid=treeMaterial(material(this.u,objVert,objFrag));
     this.depth=material({},`
       void main(){
         vec4 p=vec4(position,1.);

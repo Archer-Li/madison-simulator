@@ -30,7 +30,7 @@ export function classify(material,geometry,object){
     object.name==='Soft interior contacts'?17:object.name==='Madison curbs and streetwork'?19:a.footprint?18:u.groundMap?1:u.tufts?2:u.nature?20:u.florets?21:u.trees?3:u.crowns?4:u.woods?5:
     u.rider?7:u.wardrobe?8:u.ride?9:u.signs||u.plates?10:a.coat?11:u.letterMask?12:
     u.board||u.map||material.map?13:a.joint?14:0;
-  const fade=u.levelCoverage?.value||0;
+  const fade=object.userData?.treePhase?.value||u.levelCoverage?.value||0;
   let x=u.wallBlend?.value||0,y=0,z=0;
   if(kind===1&&fade&&u.morphDirection?.value){
     const t=Math.abs(fade)-1;

@@ -11,6 +11,7 @@ import {cityBlock} from './architecture.js';
 import {bindArmoryDepth} from './armory-shadow.js';
 import {updateCanopy} from './near-canopy.js';
 import {stand} from './foliage.js';
+import {TreeFades} from './tree-fade.js';
 import {subdivide} from './partitions.js';
 import {drawDistrict,standGroups,groupStands} from './district-packets.js';
 
@@ -34,6 +35,7 @@ export class WorldStream{
     this.scene=scene;this.w=w;this.light=light;this.quality=q;
     this.active=new Map();this.jobs=[];this.reach=1;
     this.walk=new WalkField();
+    this.fades=new TreeFades();
     this.forests=new Map();this.dirtyForests=new Set();
     const {blocks,permanent}=blocksFor(w);
     this.blocks=blocks;this.stands=new Grid(48);
@@ -132,6 +134,7 @@ export class WorldStream{
   // remain the unit of streaming so walking between the two levels of
   // detail replaces exactly the same trees in a single frame.
   drop(id,entry){
+    this.fades.finish(id,false);
     if(entry.node)release(entry.node);
     if(entry.forest){
       entry.forest.tiles.delete(id);
@@ -162,14 +165,27 @@ export class WorldStream{
     }
     this.dirtyForests.clear()
   }
-  build(job){
+  build(job,blend=false){
     const {kind,id,x,z,lod,items}=job;
-    const prev=this.active.get(id);
-    if(prev)this.drop(id,prev);
-    if(kind==='t'&&lod===2)return this.queueCanopy(x,z,id,items);
     const w=this.w,l=this.light;
+    const prev=this.active.get(id);
+    let outgoing;
+    if(prev){
+      // Bound extra draws on fast rides and zooms. Only split the 48 m
+      // tile that's changing, never the entire 144 m forest.
+      this.fades.finish(id,false);
+      if(blend&&kind==='t'&&prev.lod!==lod&&this.fades.pending.size<6){
+        if(prev.forest){
+          outgoing=stand(items,w,l,2);
+          this.scene.add(outgoing)
+        }else outgoing=prev.node
+      }
+      if(!outgoing||prev.forest)this.drop(id,prev)
+    }
+    if(kind==='t'&&lod===2&&!outgoing)return this.queueCanopy(x,z,id,items);
     let node;
     if(kind==='g')node=buildGround(w,l,x,z,lod,this.walk);
+    else if(kind==='t'&&lod===2)node=stand(items,w,l,2);
     else if('packet' in job)node=drawDistrict(job,job.packet,w,l);
     else if(kind==='b'){
       const block=cityBlock(items,w,l,lod);
@@ -184,12 +200,19 @@ export class WorldStream{
     }
     if(node){node.name=id;this.scene.add(node)}
     this.active.set(id,{node,lod});
+    if(outgoing){
+      this.fades.start(id,outgoing,node,lod===2?()=>{
+        release(node);
+        this.queueCanopy(x,z,id,items)
+      }:null)
+    }
   }
   // Before handing control back, have a building mesh on every bearing.
   // Large footprints can span several blocks. View tests on the block
   // centre leave holes in the skyline after a quick turn. A district with
   // an existing mesh can still change detail in the background.
   async prime(x,z,cam,progress){
+    this.fades.clear();
     this.eye=cam?.position;
     this.schedule(x,z,cam,true);
     const view=new T.Frustum().setFromProjectionMatrix(
@@ -231,7 +254,10 @@ export class WorldStream{
     this.cx=Infinity;this.queued=false;
     progress?.(1)
   }
-  step(x,z,sync=false,cam=null){
+  step(x,z,sync=false,cam=null,dt=0){
+    const blend=!sync&&this.quality===2&&dt>0;
+    if(sync)this.fades.clear();
+    else if(blend)this.fades.update(dt);
     this.eye=cam?.position;
     this.schedule(x,z,cam);
     if(this.queue&&(!this.queued||sync)){
@@ -244,7 +270,7 @@ export class WorldStream{
       const job=this.queue&&!sync?this.queue.take(this.jobs):this.jobs.shift();
       if(!job)break;
       if(job.kind!=='g'&&job.d<99)near=true;
-      this.build(job);
+      this.build(job,blend);
       if(profiling)this.lastBuilt?.push(`${job.id} L${job.lod}`)
     }
     this.flushCanopy();
@@ -270,6 +296,7 @@ export class WorldStream{
     this.quality=q
   }
   clear(){
+    this.fades.clear(false);
     for(const {node} of this.active.values())if(node)release(node);
     for(const {node} of this.forests.values())if(node)release(node);
     this.forests.clear();this.dirtyForests.clear();
