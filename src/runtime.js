@@ -453,7 +453,7 @@ export class Runtime{
     // Sailing uses the world camera. Never draw an outgoing cockpit
     // overlay across the dinghy, even on an immediate B-key switch.
     if(this.state.mode==='sail'||this.state.mode==='hotdog')this.kayak.raising=this.recumbent.raising=this.bike.raising=this.moto.raising=0;
-    for(const ride of [this.bike,this.recumbent,this.kayak,this.moto])ride.wear(this.character);
+    for(const ride of [this.bike,this.recumbent,this.kayak,this.moto,this.hotdog])ride?.wear(this.character);
     const hideCockpit=photo||flying||outside;
     // Seen from behind, the unseen cockpit still leaves its wake.
     const trailing=this.thirdPerson.active&&!photo&&!this.pilot.dancing;
