@@ -1,3 +1,4 @@
+import {rendererOption} from './renderer-option.js';
 import * as T from 'three';
 import {createSpray} from './hagenah-water.js';
 import {BusRide} from './bus-ride.js';
@@ -60,7 +61,7 @@ const SUN_JUMP=.0027;
 export class Runtime{
   constructor(canvas,state,settings,audio,toast){
     Object.assign(this,{canvas,state,settings,audio,toast});
-    const backend=new URLSearchParams(location.search).get('renderer');
+    const backend=rendererOption(new URL(location.href),url=>history.replaceState(history.state,'',url));
     // Select one renderer per visit. Never probe WebGL on a WebGPU visit.
     this.nativeRequested=backend!=='webgl2'&&!!navigator.gpu;
     if(!this.nativeRequested)this.openGL();
