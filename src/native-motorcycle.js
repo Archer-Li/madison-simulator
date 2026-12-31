@@ -51,9 +51,9 @@ fn street(d:vec3f)->vec3f{
 }
 fn daylight(n:vec3f,sh:f32)->vec3f{
   let nDotL=saturate(dot(n,frame.dir.xyz));
-  let sun=sh*nDotL*(1.-.8*frame.climate.x);
+  let sun=sh*nDotL;
   let ambient=vec3f(.46,.49,.54)*(.93+.33*n.y);
-  return mix(ambient+frame.light.rgb*sun*.49,vec3f(.155,.17,.215),frame.climate.w);
+  return mix(ambient,vec3f(.155,.17,.215),frame.climate.w)+keyRadiance()*sun*.49;
 }
 fn grain(p:vec2f)->vec3f{
   return textureSample(cloth,repeatCloth,p).rgb;
@@ -167,7 +167,7 @@ fn polished(r:vec3f,sh:f32,rough:f32)->vec3f{
   if(id==15){return vec4f(rearward(r,i.local,i.uv,sh),1.);}
   let fres=pow(1.-saturate(dot(v,n)),4.);
   let sun=saturate(dot(r,frame.dir.xyz));
-  let glare=vec3f(1.,.89,.756)*frame.light.rgb*sh*(1.-frame.climate.w);
+  let glare=vec3f(1.,.89,.756)*keyRadiance()*sh;
   let shine=polished(r,sh,.45);
   let silver=mix(shine,vec3f(dot(shine,vec3f(.3,.59,.11))),.72);
   let base=select(vec3f(.1,.1,.106),i.tint,front);
@@ -218,7 +218,7 @@ fn polished(r:vec3f,sh:f32,rough:f32)->vec3f{
   let px=max(.00001,fwidth(line));
   let rim=1.-smoothstep(.0032-px,.0032+px,line);
   let bevel=1.-smoothstep(.006,.016,line);
-  let glare=vec3f(1.,.89,.756)*frame.light.rgb*sh*(1.-frame.climate.w);
+  let glare=vec3f(1.,.89,.756)*keyRadiance()*sh;
   var c=mix(polished(r,sh,.35),vec3f(.90,.94,.95),.72*rim)+glare*.6*pow(a,220.);
   var alpha=.060+.30*film+.20*bevel+.55*rim+.5*sh*pow(a,220.);
   let small=smoothstep(.0009,.0015,px);

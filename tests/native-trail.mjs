@@ -7,7 +7,7 @@ import {gunzipSync} from 'node:zlib';
 import {chromium} from 'playwright';
 import {shoulderField,side} from '../src/trail.js';
 import {classify,surfaceWGSL} from '../src/native-surface.js';
-import {frameWGSL,sceneWGSL} from '../src/native-shader.js';
+import {cameraBytes,frameWGSL,sceneWGSL} from '../src/native-shader.js';
 import {detailsWGSL} from '../src/native-details.js';
 
 const read=file=>readFileSync(new URL(file,import.meta.url));
@@ -40,7 +40,7 @@ try{
     {contentType:'text/javascript',body:read('../src/native-surface-textures.js')}:
     {contentType:'text/html',body:'<title>Temin path</title>'}));
   await page.goto('http://localhost/');
-  const result=await page.evaluate(async({code,extra,side,field})=>{
+  const result=await page.evaluate(async({cameraBytes,code,extra,side,field})=>{
     const {createSurface}=await import('/textures.js');
     const d=await(await navigator.gpu.requestAdapter()).requestDevice();
     d.pushErrorScope('validation');
@@ -62,7 +62,7 @@ try{
       vertex:{module,entryPoint:'triangle'},
       fragment:{module,entryPoint:'section',targets:[{format:'rgba8unorm'}]}
     });
-    const entries=[576,192].map((size,binding)=>({binding,resource:{
+    const entries=[cameraBytes,192].map((size,binding)=>({binding,resource:{
       buffer:d.createBuffer({size,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
     }}));
     d.queue.writeBuffer(entries[1].resource.buffer,96,new Float32Array(extra));
@@ -71,7 +71,10 @@ try{
     const color=d.createTexture({size:[64,2],format:'rgba8unorm',
       usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC});
     const output=d.createBuffer({size:512,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
-    async function draw(shoulders){
+    async function draw(shoulders,falling=0,settled=0){
+      const frame=new Float32Array(cameraBytes/4);
+      frame[42]=falling;frame[149]=settled;
+      d.queue.writeBuffer(entries[0].resource.buffer,0,frame);
       const groundMap={value:{image:{width:1,height:1,data:new Uint8Array([0,0,0,255])}}};
       const group=surface.forMaterial({uniforms:{groundMap,shoulders}});
       const cmd=d.createCommandEncoder();
@@ -85,13 +88,16 @@ try{
       }))
     }
     const path=await draw({value:bank}),grass=await draw();
+    const flurries=await draw(null,1),snowpack=await draw(null,0,.86);
     const error=(await d.popErrorScope())?.message;
-    surface.destroy();d.destroy();return {path,grass,error}
-  },{code,extra,side,field:Buffer.from(map.image.data).toString('base64')});
+    surface.destroy();d.destroy();return {path,grass,flurries,snowpack,error}
+  },{cameraBytes,code,extra,side,field:Buffer.from(map.image.data).toString('base64')});
   console.log(result);
   assert(!result.error);
+  assert.deepEqual(result.flurries,result.grass);
   for(const [i,p] of result.path.entries()){
     const g=result.grass[i];
+    assert(result.snowpack[i].center>g.center+40);
     assert(p.center>g.center+80&&p.width>3.4&&p.width<5.6);
     assert.equal(p.left,g.left);assert.equal(p.right,g.right);assert.equal(g.width,0)
   }

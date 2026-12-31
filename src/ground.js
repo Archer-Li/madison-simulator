@@ -1,3 +1,5 @@
+import {enableFade} from './lod-fade.js';
+import {terrainMorph} from './terrain-lod.js';
 import * as T from 'three';
 import {recTile} from './rec-courts.js';
 import {recPaint} from './rec-paint.js';
@@ -17,13 +19,20 @@ import {oneWay} from './oneway.js';
 import {fitLandings} from './quay-grade.js';
 
 const vert=`
+attribute float heightDelta;
+uniform float levelCoverage;
+uniform float morphDirection;
 varying vec3 vP,vN;
 varying vec2 vUv;
 varying float groundLens;
 void main(){
   vP=position;vN=normal;vUv=uv;
+  if(levelCoverage!=0.&&morphDirection!=0.){
+    float t=clamp(abs(levelCoverage)-1.,0.,1.);
+    vP.y+=heightDelta*(morphDirection>0.?1.-t:t);
+  }
   groundLens=clamp(projectionMatrix[1][1]*.625,1.,8.);
-  gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+  gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
 }`;
 const frag='#define HEADLIGHTS_FIRST\n'+common+relief+physicallyBased+closeSurface+`
 uniform sampler2D groundMap;
@@ -434,11 +443,9 @@ export function terrainGeo(w,x,z,step,scale){
   const n=128/step,m=n+1;
   const positions=[],normals=[],uv=[],indices=[];
   const dto=scale*128+4;
-  const vertex=(i,j,skirt=false)=>{
+  const vertex=(i,j)=>{
     const X=x+i*step,Z=z+j*step;
-    const raw=w.altitude(X,Z);
-    const drop=Math.min(7,step*.65);
-    const y=skirt?(raw>.002?Math.max(.002,raw-drop):raw-drop):raw;
+    const y=w.altitude(X,Z);
     positions.push(X,y,Z);
     const nx=w.altitude(X-1.5,Z)-w.altitude(X+1.5,Z),
       nz=w.altitude(X,Z-1.5)-w.altitude(X,Z+1.5);
@@ -449,20 +456,30 @@ export function terrainGeo(w,x,z,step,scale){
   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
     vertex(i,j);
     if(positions[positions.length-2]>0)above=true;
-    if(i&&j){
-      let k=j*m+i;
-      if(Math.max(positions[3*(k-m-1)+1],positions[3*(k-m)+1],positions[3*(k-1)+1],positions[3*k+1])>0)indices.push(k-m-1,k-1,k-m,k-1,k,k-m)
-    }
   }
   if(!above)return;
-  for(let edge=0;edge<4;edge++){
-    let prev;
-    for(let t=0;t<=n;t++){
-      let i=edge===0||edge===2?t:edge===1?n:0,j=edge===1||edge===3?t:edge===2?n:0;
-      const a=j*m+i,b=positions.length/3;vertex(i,j,true);
-      if(t)indices.push(prev,b-1,a,a,b-1,b);
-      prev=a;
-    }
+  // A dense perimeter replaces vertical skirts. Split only the outer row
+  // of coarse cells. Emit all extra edge samples on the same world lattice.
+  for(let j=1;j<=n;j++)for(let i=1;i<=n;i++){
+    const k=j*m+i;
+    if(step>2&&(i===1||j===1||i===n||j===n)){
+      const center=positions.length/3;
+      vertex(i-.5,j-.5);
+      const edge=(a,b,u,v,du,dv,outer)=>{
+        let prev=a;
+        if(outer)for(let t=2;t<step;t+=2){
+          const next=positions.length/3;
+          vertex(u+du*t/step,v+dv*t/step);
+          indices.push(center,prev,next);prev=next
+        }
+        indices.push(center,prev,b)
+      };
+      edge(k-m-1,k-1,i-1,j-1,0,1,i===1);
+      edge(k-1,k,i-1,j,1,0,j===n);
+      edge(k,k-m,i,j,0,-1,i===n);
+      edge(k-m,k-m-1,i,j-1,-1,0,j===1)
+    }else if(Math.max(positions[3*(k-m-1)+1],positions[3*(k-m)+1],positions[3*(k-1)+1],positions[3*k+1])>0)
+      indices.push(k-m-1,k-1,k-m,k-1,k,k-m)
   }
   fitLandings(w,x,z,step,positions,normals,uv,indices,scale);
   let minY=Infinity;
@@ -473,6 +490,7 @@ export function terrainGeo(w,x,z,step,scale){
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);
   // Only tiles touching lake level or the Terrace cutout need fragment discard;
   // omitting discard on inland tiles keeps hardware early-Z / HSR active.
+  g.userData.step=step;
   g.userData.needsClip=minY<=.0015||(x+128>=-24&&x<=144&&z+128>=-20&&z<=40);
   return g;
 }
@@ -494,7 +512,16 @@ export function buildGround(w,light,x,z,lod,walk){
   extra.grassMap={value:grassField()};
   if(!lod&&walk){defines.WALK_FIELD=1;Object.assign(extra,walk.u)}
   const shader=material({...light.u,...extra,groundMap:{value:t}},vert,frag,{defines});
+  enableFade(shader);
+  shader.defaultAttributeValues={...shader.defaultAttributeValues,heightDelta:[0]};
+  shader.uniforms.morphDirection={value:0};
   const m=new T.Mesh(g,shader);m.userData.dispose=()=>{t.dispose();bank?.dispose();shader.dispose()};
+  m.userData.morphFrom=old=>{
+    const entering=g.userData.step<old.geometry.userData.step;
+    const [fine,coarse]=entering?[m,old]:[old,m];
+    coarse.material.uniforms.morphDirection.value=0;
+    fine.material.uniforms.morphDirection.value=terrainMorph(fine.geometry,coarse.geometry,entering)
+  };
   return m
 }
 

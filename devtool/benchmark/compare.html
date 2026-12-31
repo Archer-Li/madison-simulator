@@ -14,7 +14,8 @@ output{color:#f6d981}small{color:#b7c4c2}
 pre{overflow-wrap:anywhere}
 </style>
 <header><h1>Madverse · Backend comparison</h1><a href="?renderer=webgl2">WebGL 2 only</a><a href="?renderer=webgpu">WebGPU only</a>
-<select id="mode"><option value="both">1080p + 4K</option><option value="2">4K</option><option value="1">1080p</option></select><button id="run">Run five views</button></header>
+<select id="route" aria-label="Route"><option value="campus">Campus</option><option value="weather">Night, weather and water</option><option value="all">Both routes</option></select>
+<select id="mode" aria-label="Resolution"><option value="both">1080p + 4K</option><option value="2">4K</option><option value="1">1080p</option></select><button id="run">Run five views</button></header>
 <div id="stage"><iframe title="Lighting Lab"></iframe></div>
 <footer><output id="note">Start exploring, then run the route.</output><small>High · RT off · Clear sky · 09:00 · 2 s warm-up · 5 s per view · Keep this tab visible.</small></footer>
 <pre id="results"></pre>
@@ -24,7 +25,7 @@ const f=document.querySelector('iframe'),stage=$('stage'),run=$('run'),note=$('n
 const opts=new URLSearchParams(location.search),gpu=opts.get('renderer')!=='webgl2';
 document.querySelector('h1').textContent+=' · '+(gpu?'WebGPU':'WebGL 2');
 let size=[1920,1080];
-const scenes={
+const campus={
   "01-terrace": [
     41.15,
     30.75,
@@ -56,6 +57,19 @@ const scenes={
     -10
   ]
 };
+const weather={
+  '06-night':[572,240,270,-5,'night','clear','fall'],
+  '07-windows':[577.9,235.6,12,2,'afternoon','clear','fall'],
+  '08-rain':[41.15,30.75,358,-13,'morning','rain','fall'],
+  '09-snow':[102,144,25,8,'afternoon','snow','winter'],
+  '10-pond':[-1100.48,29.47,270,-19,'morning','clear','fall']
+};
+const routes={campus,weather,all:{...campus,...weather}};
+const route=$('route'),hint=document.querySelector('footer small');
+route.onchange=()=>{
+  run.textContent=route.value==='all'?'Run ten views':'Run five views';
+  hint.textContent='High · RT off · '+(route.value==='campus'?'Clear sky · 09:00':'Fixed scene presets')+' · 2 s warm-up · 5 s per view · Keep this tab visible.'
+};
 let visible=true;
 function fit(){
   const w=size[0]/devicePixelRatio,h=size[1]/devicePixelRatio;
@@ -74,19 +88,24 @@ run.onclick=async()=>{
     if(!api||!g)throw Error('Start exploring first.');
     if(!!g.native!==gpu||g.software||g.q!==2)throw Error('Unexpected backend, quality or scale.');
     win.routeHold=true;await api();
-    const mode=$('mode').value;
+    const mode=$('mode').value,scenes=routes[route.value];
+    route.disabled=$('mode').disabled=true;
+    let lastPreset='morning-clear-fall';
     for(const k of (mode==='both'?[1,2]:[Number(mode)])){
       size=[1920*k,1080*k];win.routeSize=size;
       fit();await tick();await tick();
       for(const [scene,where] of Object.entries(scenes)){
       note.textContent=size.join(' × ')+' · '+scene+' · warming up';
       win.routeHold=true;
-      const [x,z,yaw,pitch]=where;
+      const [x,z,yaw,pitch,time='morning',weather='clear',season='fall']=where;
+      const preset=[time,weather,season].join('-');
+      if(lastPreset!==preset){await api(time,weather,season);lastPreset=preset}
       g.state.mode='walk';await g.arrive({x,z,yaw,pitch,mode:'walk'},()=>{});
       win.routeHold=false;
       const warm=performance.now();while(await tick()-warm<2000){}
       const check=()=>{
         const image=g.optics.image,st={resolution:[g.canvas.width,g.canvas.height],eye:g.camera.position.toArray(),q:g.q,rays:g.settings.rays};
+        if(g.outlook?.season!==season||g.outlook?.weather!==weather||g.settings.time!==time)throw Error('Scene preset changed');
         const c=win.routeContexts;
         if(!c||c.violations.length||!c[gpu?'webgpu':'webgl2']||c[gpu?'webgl2':'webgpu'])throw Error('Backend isolation failed');
         if(!gpu&&(g.renderer.getContext().isContextLost()||g.renderer.getContext().getError()))throw Error('WebGL error');
@@ -112,7 +131,7 @@ run.onclick=async()=>{
       if(last-first<5||last-first!==ts.length||!calls||!triangles||(gpu&&g.native.frames-firstSubmit!==ts.length))throw Error('Frame counter drift');
       ts.sort((a,b)=>a-b);
       const pct=p=>rnd(ts[Math.ceil(p*ts.length)-1]);
-      out.textContent+=JSON.stringify({contexts:win.routeContexts,backend:gpu?'WebGPU':'WebGL 2',scene,eye:g.camera.position.toArray().map(rnd),pose:where,season:g.outlook?.season,weather:g.outlook?.weather,target:[g.optics.image.width,g.optics.image.height],
+      out.textContent+=JSON.stringify({contexts:win.routeContexts,backend:gpu?'WebGPU':'WebGL 2',scene,eye:g.camera.position.toArray().map(rnd),pose:where.slice(0,4),time,season:g.outlook?.season,weather:g.outlook?.weather,target:[g.optics.image.width,g.optics.image.height],
         q:g.q,scale:1,rt:g.settings.rays,bloom:true,samples:g.native?g.native.color.sampleCount:g.optics.samples,
         frames:last-first,ms:rnd(now-start),fps:rnd(1000*(last-first)/(now-start)),raf:rnd(1000*callbacks/(now-start)),
         p50:pct(.5),p95:pct(.95),over25:ts.filter(x=>x>25).length,over50:ts.filter(x=>x>50).length,
@@ -121,7 +140,7 @@ run.onclick=async()=>{
     }
     note.textContent='Complete · frames counted over wall time';
   }catch(e){note.textContent=e.message}
-  finally{try{win.routeHold=true}catch{}run.disabled=false}
+  finally{try{win.routeHold=true}catch{}route.disabled=$('mode').disabled=run.disabled=false}
 };
 </script>
 </html>

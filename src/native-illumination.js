@@ -1,15 +1,17 @@
+import {CELL} from './lamp-field.js';
 // The same campus probes and short-range lamp transport as the CPU
 // simulation. A change of sun preset or streamed light cell updates only
 // its own texture. No per-frame scene readback.
 export const illuminationWGSL=`
 struct Bounce {
-  rect:vec4f, origin:vec4f, shape:vec4f, lamps:array<vec4f,8>, slots:array<vec4f,8>
+  rect:vec4f, origin:vec4f, shape:vec4f, lamps:array<vec4f,8>, slots:array<vec4f,8>, pools:vec4f
 }
 @group(2) @binding(4) var lampDepth:texture_depth_2d;
 @group(2) @binding(5) var campusProbes:texture_2d<f32>;
 @group(2) @binding(6) var lampFlux:texture_2d<f32>;
 @group(2) @binding(7) var fieldSampler:sampler;
 @group(2) @binding(8) var<uniform> bounce:Bounce;
+@group(2) @binding(9) var lampMap:texture_2d<f32>;
 fn indirect(p:vec3f,n:vec3f)->vec3f{
   if(frame.counts.w!=0.||bounce.rect.z==0.){return vec3f(1.);}
   let st=clamp((p.xz+n.xz*1.75-bounce.rect.xy)*bounce.rect.zw,vec2f(.0008),vec2f(.9992))*vec2f(1.,.5);
@@ -46,6 +48,7 @@ fn lampShade(slot:vec3f,p:vec3f,nl:f32)->f32{
 fn streetLight(p:vec3f,n:vec3f)->vec3f{
   if(frame.climate.w<=.001||frame.counts.w!=0.){return vec3f(0.);}
   var power=0.;
+  var reservedPool=0.;
   for(var j=0u;j<u32(bounce.shape.w);j++){
     let lamp=bounce.lamps[j];
     let delta=lamp.xyz-p;
@@ -53,9 +56,23 @@ fn streetLight(p:vec3f,n:vec3f)->vec3f{
     if(r2>=144.||lamp.w<=0.){continue;}
     let nl=saturate(dot(delta,n)*inverseSqrt(max(.0001,r2)));
     let a=1.-r2/144.;
-    power+=lamp.w*(nl*a*a*min(1.,32./(r2+6.))*lampShade(bounce.slots[j].xyz,-delta,nl)+2.*exp(-14.*r2));
+    let incident=lamp.w*nl*a*a*min(1.,32./(r2+6.));
+    reservedPool+=incident;
+    power+=incident*lampShade(bounce.slots[j].xyz,-delta,nl)+2.*lamp.w*exp(-14.*r2);
   }
-  var result=vec3f(1.,.71,.39)*power*frame.climate.w;
+  // pathLights already includes the twilight gain. On level surfaces,
+  // fill the gaps beyond the live shadowed lamps with the city's static
+  // light pools. Clustered road lights only add a vertical response.
+  var result=vec3f(1.,.71,.39)*power;
+  if(n.y>.18&&bounce.pools.z>0.){
+    let field=textureSampleLevel(lampMap,fieldSampler,(p.xz-bounce.pools.xy)*bounce.pools.zw,0.);
+    let fall=1.-smoothstep(4.5,10.5,p.y-field.a*63.75);
+    let level=field.rb*2.-1.;
+    let toward=vec3f(level.x,sqrt(max(.04,1.-dot(level,level))),level.y);
+    let wrap=.3+.8*max(0.,dot(n,toward));
+    let pool=field.g*field.g*1.6*wrap*fall*smoothstep(.18,.8,n.y)*frame.climate.w;
+    result+=vec3f(1.,.79,.55)*max(0.,pool*.76-reservedPool);
+  }
   let q=(p.xz-bounce.origin.xy)*.5;
   let edge=max(abs(q.x-20.),abs(q.y-20.));
   if(edge<20.&&bounce.origin.z>0.){
@@ -72,23 +89,32 @@ fn streetLight(p:vec3f,n:vec3f)->vec3f{
 `;
 
 export function illumination(d,game){
-  const u=game.light.u,data=new Float32Array(76);
+  const u=game.light.u,data=new Float32Array(80);
   const buffer=d.createBuffer({size:data.byteLength,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
   const tex=(width,height,format='rgba8unorm')=>d.createTexture({size:[width,height],format,
     usage:GPUTextureUsage.TEXTURE_BINDING|(format==='depth24plus'?GPUTextureUsage.RENDER_ATTACHMENT:GPUTextureUsage.COPY_DST)});
   const {count,side}=game.lampAtlas;
   const local=tex(count*side,side*6,'depth24plus'),maps=local.createView();
   const {width,height}=u.skyField.value.image,sky=tex(width,height),flux=tex(41,123);
-  const inputs=[maps,sky.createView(),flux.createView(),d.createSampler({magFilter:'linear',minFilter:'linear'}),{buffer}];
+  // NightLights creates the CPU map lazily at first dusk. Reserve its
+  // exact dimensions up front to keep the receiver bind group stable.
+  const [x,z,X,Z]=game.world.bounds;
+  const pools=tex(Math.ceil((X-x)/CELL),Math.ceil((Z-z)/CELL));
+  const inputs=[maps,sky.createView(),flux.createView(),d.createSampler({magFilter:'linear',minFilter:'linear'}),{buffer},pools.createView()];
   function upload(target,field){
     const {width,height,data}=field.image;
     d.queue.writeTexture({texture:target},data,{bytesPerRow:width*4},[width,height])
   }
-  let last,revision;
+  let last,revision,street;
   function update(){
     if(last!==u.skyField.value){last=u.skyField.value;upload(sky,last)}
     if(revision!==u.lampField.value.version){
       revision=u.lampField.value.version;upload(flux,u.lampField.value)
+    }
+    if(street!==u.lampMap.value){
+      street=u.lampMap.value;
+      if(street){upload(pools,street);u.lampRect.value.toArray(data,76)}
+      else data.fill(0,76)
     }
     u.probeRect.value.toArray(data);u.lampOrigin.value.toArray(data,4);data[6]=u.giIntensity.value;
     u.lampLayout.value.toArray(data,8);data[11]=u.lampCount.value;
@@ -97,5 +123,5 @@ export function illumination(d,game){
     }
     d.queue.writeBuffer(buffer,0,data)
   }
-  return {maps,inputs,update,destroy(){for(const r of [local,sky,flux,buffer])r.destroy()}}
+  return {maps,inputs,update,destroy(){for(const r of [local,sky,flux,pools,buffer])r.destroy()}}
 }

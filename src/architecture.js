@@ -1,3 +1,4 @@
+import {flattenToWall} from './building-morph.js';
 import {ecbId,skywalkId} from './ecb-site.js';
 import {engineeringCenters,engineeringBridge} from './ecb-building.js';
 import {highlandLink} from './highland-link.js';
@@ -75,6 +76,7 @@ import {libraryId} from './library-site.js';
 import {ovation} from './landmark-ovation.js';
 import {overture} from './landmark-overture.js';
 import {markWindows} from './shop-windows.js';
+import {dressWindows} from './window-programs.js';
 import {frances,gritty} from './frances.js';
 import {globe} from './landmark-globe.js';
 import {luther} from './landmark-luther.js';
@@ -206,6 +208,14 @@ function useCustomFace(id,x,z){
 }
 
 export function building(m,b,w,lod){
+  const start=m.tile.length;
+  const result=buildFacade(m,b,w,lod);
+  // Custom buildings return early. Encode the surveyed room program on
+  // their finished panes too, keeping the tenant's fractional tile tag.
+  if(lod<2)dressWindows(m,b[0],start,b[3]);
+  return result
+}
+function buildFacade(m,b,w,lod){
   const [id,name,kind,y,defaultH,defaultN,rings,,roof]=b;
   m.at();
   m.warmMasonry=redBrick.has(id);
@@ -305,6 +315,7 @@ export function building(m,b,w,lod){
       if(id===37965212&&p===rings[0]&&i===14){slichter(m,b,w,lod);continue}
       if(id===173709889&&p===rings[0]&&dejopeFront(m,b,i/2,lod))continue;
       if(langdon&&p===rings[0]&&langdon(m,b,w,i/2))continue;
+      let trimStart=m.pos.length;
       let floor=Math.min(w.altitude(x,z),w.altitude(X,Z),w.altitude(midX,midZ),base)-.91;
       const wall=(lo,hi,co,mt,rep=3,out=0)=>{
         let u=x+nx*out,v=z+nz*out,U=X+nx*out,V=Z+nz*out;
@@ -345,6 +356,7 @@ export function building(m,b,w,lod){
           windowBand(m,A,B,base,div,tint,128,count,n-1);
           windowBand(m,A,B,div,top,tint,131,count,1)
         }else windowBand(m,A,B,base,top,tint,material,count,n);
+        trimStart=m.pos.length;
         if(near&&!cut&&a>3.88&&historic&&n>0){
           // Extruded jambs and projecting sills on the historic low floors.
           const rows=Math.min(n,3),H=(top-base)/n;
@@ -368,6 +380,8 @@ export function building(m,b,w,lod){
           }
         }
       }
+      if(near)flattenToWall(m,trimStart,x,z,nx,nz);
+      trimStart=m.pos.length;
       if(a>1.1&&(near||decorated&&!simple)){
         wall(top-.46,top-.28,0x84776b,0,1,.048);
         wall(top-.28,top+.12,tile===7?0xb4866f:0xe4d9c7,0,1,.107);
@@ -376,6 +390,7 @@ export function building(m,b,w,lod){
           wall(base-.08,base+.14,0xb8aa99,0,1,.066);
           if(historic&&n>1)wall(base+(top-base)/n-.11,base+(top-base)/n+.114,0xdbc6a9,0,1,.072);
         }
+        if(!decorated||lod===1)flattenToWall(m,trimStart,x,z,nx,nz,top);
       }
     }
   }

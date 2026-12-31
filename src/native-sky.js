@@ -121,7 +121,7 @@ fn skyModel(dir:vec3f,lakeMode:bool)->vec3f{
   if(y<.018){return radiance;}
 
   // High ice filaments shear independently of the near cloud bank.
-  let high=(frame.eyeTime.xz+(2650.-frame.eyeTime.y)*slope-frame.eyeTime.w*vec2f(15.,-4.))*.00018;
+  let high=(frame.eyeTime.xz+(2650.-frame.eyeTime.y)*slope-skyWeather.y*vec2f(15.,-4.))*.00018;
   let cirrus=mat2x2f(.64,-.77,.77,.64)*high*vec2f(.54,2.15);
   let wisps=skyNoise(vec3f(cirrus,.49),lod+1.35).x;
   let veil=smoothstep(.46,.74,wisps+.076*over)*smoothstep(.018,.21,y);
@@ -136,7 +136,9 @@ fn skyModel(dir:vec3f,lakeMode:bool)->vec3f{
   let drift=(frame.eyeTime.xz+(610.-frame.eyeTime.y)*slope-skyWeather.y*vec2f(6.4,1.5))/2150.;
   let bank=skyNoise(vec3f(mat2x2f(.32,-.23,.23,.32)*drift,.11),lod-1.35).x-.5;
   let shade=mix(vec3f(.19,.26,.4),vec3f(.25,.14,.18),dusk)*mix(vec3f(1.),vec3f(.013,.025,.064),night);
-  let rim=.44*pow(max(0.,mu),9.)*(1.-cover);
+  // The cloud rim follows the illuminating body too. A white solar rim
+  // above a sun that has already set makes the night horizon glow.
+  let rim=.44*pow(max(0.,dot(dir,lamp)),9.)*(1.-cover)*mix(direct,vec3f(.014,.029,.074),night);
   var sum=vec3f(0.);
   var remain=1.;
   let steps=select(3,2,lakeMode);
@@ -149,7 +151,7 @@ fn skyModel(dir:vec3f,lakeMode:bool)->vec3f{
     var density=v.r+.27*(v.g-.54)+.22*bank+.16*over-.17*clearSun-.4*(h-.36)*(h-.36);
     if(density<.437){continue;}
     if(!lakeMode && density<.75 && lod<1.75){
-      let detail=skyNoise(p*4.1+frame.eyeTime.w*vec3f(.0007,0.,.001),lod+2.).r;
+      let detail=skyNoise(p*4.1+skyWeather.y*vec3f(.0007,0.,.001),lod+2.).r;
       density+=.21*(detail-.5)*smoothstep(.437,.52,density)*(1.-smoothstep(1.,1.75,lod));
     }
     let rho=smoothstep(.526,.713,density);
@@ -157,7 +159,7 @@ fn skyModel(dir:vec3f,lakeMode:bool)->vec3f{
     let alpha=1.-exp(-rho*select(2.67,3.,lakeMode)/(.58+.42*y));
     let tap=skyNoise(p+lamp*.064,lod+.45);
     let lightFactor=clamp(.47+.49*h+(v.r-tap.r)*2.7+(v.g-tap.g)*.32-.22*rho,0.,1.);
-    var color=mix(shade,lit,lightFactor)+direct*rim*(1.-rho);
+    var color=mix(shade,lit,lightFactor)+rim*(1.-rho);
     color=mix(color,deck*(.60+.58*lightFactor),.91*cover);
     sum+=remain*alpha*color;
     remain*=1.-alpha;

@@ -2,13 +2,19 @@ import {illuminationWGSL} from './native-illumination.js';
 import {ranges,fadeStarts} from './cascades.js';
 import {emitterWGSL} from './webgpu-clusters.js';
 
+export const cameraBytes=608;
 export const frameWGSL=`
 struct CameraFrame {
   vp:mat4x4f, inv:mat4x4f, eyeTime:vec4f, sun:vec4f, climate:vec4f, light:vec4f,
   dir:vec4f, counts:vec4f, maps:array<mat4x4f,4>, tiles:array<vec4f,4>,
-  wind:vec4f, lawnInfo:vec4f,
+  wind:vec4f, lawnInfo:vec4f, foliageYear:vec4f, weather:vec4f,
 }
 @group(0) @binding(0) var<uniform> frame:CameraFrame;
+// sun.w already includes cloud attenuation and the twilight ramp.
+// Moonlight illuminates surfaces without overpowering the street lamps.
+fn keyRadiance()->vec3f{
+  return select(frame.light.rgb,vec3f(.085,.137,.248),frame.weather.w>.5)*frame.sun.w;
+}
 @vertex fn triangle(@builtin(vertex_index) id:u32)->@builtin(position) vec4f{
   return vec4f(f32(id&1u)*4.-1.,f32(id&2u)*2.-1.,1.,1.);
 }
@@ -153,7 +159,7 @@ fn grassWorld(v:Vertex,base:vec3f)->vec3f{
   var p=base+vec3f(bend.x,0.,bend.y);
   if(tile< -.5){
     p=mix(v.t.xyz,p,life);
-    if(tile> -1.5){p.y=mix(p.y,v.t.y,.58*frame.climate.z);}
+    if(tile> -1.5){p.y=mix(p.y,v.t.y,.58*frame.weather.y);}
     let tip=saturate(v.p.y);
     let sway=frame.wind.xy*(.014+.017*air)*tip*tip*growth;
     return p+vec3f(sway.x,0.,sway.y);
@@ -164,7 +170,7 @@ fn grassWorld(v:Vertex,base:vec3f)->vec3f{
   let a=1.-f.x-f.y;
   let height=select(dot(vec3f(1.-f.y,1.-f.x,-a),h.yzw),dot(vec3f(a,f),h.xyz),a>=0.);
   let foot=mix(-.012,-.026,strip);
-  p.y=height+(foot+(v.p.y-foot)*growth*smoothstep(.21,.59,height))*(1.-.84*frame.climate.z);
+  p.y=height+(foot+(v.p.y-foot)*growth*smoothstep(.21,.59,height))*(1.-.84*frame.weather.y);
   return p;
 }
 fn twigLife(v:Vertex)->f32{
@@ -180,6 +186,11 @@ fn twigLife(v:Vertex)->f32{
 }
 @vertex fn vertex(v:Vertex)->Vary{
   let kind=select(obj.params.x,f32(surfaceKind),surfaceKind>=0);
+  // Broadleaf cards shed in winter. Trunks, branches and needles are
+  // separate geometry and remain in the colour and shadow passes.
+  if(kind==3.&&v.coat.w>47.5&&v.coat.w<69.5&&frame.foliageYear.x>.5){
+    var absent:Vary;absent.pos=vec4f(2.,2.,2.,1.);return absent;
+  }
   var m=obj.model;
   if(obj.fade.w>0.){m=m*mat4x4f(v.x,v.y,v.z,v.t);}
   var tint=v.coat.rgb;
@@ -225,7 +236,9 @@ fn twigLife(v:Vertex)->f32{
   if(kind!=21.||abs(tile+2.)<.1||tile==6.||(tile>71.5&&tile<73.5)){
     tint*=abs(v.tint.xyz);
   }
-  return Vary(project(world),world,n,v.uv,tint,v.coat.w,select(select(v.p,v.hinge.xyz,kind==15.),v.hinge.xyz+.5,kind==11.));
+  var local=select(select(v.p,v.hinge.xyz,kind==15.),v.hinge.xyz+.5,kind==11.);
+  if(kind==12.||kind==0.){local=vec3f(v.n.w/255.,v.hinge.w/32.,abs(v.hinge.w)/32.);}
+  return Vary(project(world),world,n,v.uv,tint,v.coat.w,local);
 }
 @fragment fn fragment(i:Vary,@builtin(front_facing) front:bool)->@location(0) vec4f{
   // Evaluate the material with an intact pixel quad. Masking lanes first

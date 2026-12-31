@@ -211,13 +211,13 @@ function upload(d,texture,source,channels){
   }
 }
 
-function reflect(r,scene,cam,g,color,depth){
+export function reflect(r,scene,cam,g,color,depth,label='reflection'){
   if(scene.matrixWorldAutoUpdate&&!r.matrices.has(scene)){
     scene.updateMatrixWorld();r.matrices.set(scene,true)
   }
   const view=r.view(cam,3),items=[];
   scene.traverseVisible(o=>{
-    if(!o.isMesh||!cam.layers.test(o.layers)||o===g.weather.sky||o===g.weather.horizon)return;
+    if(!o.isMesh||!cam.layers.test(o.layers)||o===g.weather.water||o===g.weather.sky||o===g.weather.horizon)return;
     const geo=o.geometry,a=geo.attributes;
     if(!a.position?.count||!geo.drawRange.count||a.leafOrigin||a.emitter||a.rainSeed||a.flow||a.trail)return;
     const instances=o.isInstancedMesh?o.count:1;
@@ -239,7 +239,7 @@ function reflect(r,scene,cam,g,color,depth){
   });
   // Transparent black denotes unoccluded sky. Sample the analytic sky
   // along the actual perturbed reflection vector in the main pass.
-  const pass=r.encoder.beginRenderPass({label:'Shore reflection',timestampWrites:r.timer?.pass('reflection'),
+  const pass=r.encoder.beginRenderPass({label,timestampWrites:r.timer?.pass(label),
     colorAttachments:[{view:color,loadOp:'clear',clearValue:[0,0,0,0],storeOp:'store'}],
     depthStencilAttachment:{view:depth,depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'discard'}});
   r.draw(pass,items,scene,cam,view,false);

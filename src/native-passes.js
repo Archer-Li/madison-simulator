@@ -1,7 +1,8 @@
+import {gardenMirror} from './native-pond.js';
 import {createLakePass} from './native-water.js';
 import {detailsWGSL,createDetails} from './native-details.js';
 import {illumination} from './native-illumination.js';
-import {frameWGSL,sceneWGSL,backdrop} from './native-shader.js';
+import {cameraBytes,frameWGSL,sceneWGSL,backdrop} from './native-shader.js';
 import {vertexBuffers} from './native-mesh.js';
 import {createSurface,surfaceWGSL} from './native-surface.js';
 import {createSky,skyWGSL,createPost} from './native-sky.js';
@@ -13,7 +14,7 @@ const alpha={color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},
   alpha:{srcFactor:'zero',dstFactor:'one'}};
 export async function pipelines(d,game,format){
   const F=GPUShaderStage.FRAGMENT,V=GPUShaderStage.VERTEX;
-  const layout=d.createBindGroupLayout({entries:[576,192].map((minBindingSize,binding)=>({
+  const layout=d.createBindGroupLayout({entries:[cameraBytes,192].map((minBindingSize,binding)=>({
     binding,visibility:F|V,buffer:{hasDynamicOffset:true,minBindingSize}
   })).concat({binding:2,visibility:V,buffer:{type:"read-only-storage"}})});
   const lighting=d.createBindGroupLayout({entries:[
@@ -22,10 +23,11 @@ export async function pipelines(d,game,format){
     ...[2,3].map(binding=>({binding,visibility:F,buffer:{type:'read-only-storage'}})),
     {binding:4,visibility:F,texture:{sampleType:'depth'}},
     {binding:5,visibility:F,texture:{}},{binding:6,visibility:F,texture:{}},
-    {binding:7,visibility:F,sampler:{}},{binding:8,visibility:F,buffer:{}}
+    {binding:7,visibility:F,sampler:{}},{binding:8,visibility:F,buffer:{}},
+    {binding:9,visibility:F,texture:{}}
   ]});
   const fields=illumination(d,game);
-  const sky=createSky(d,game),surface=await createSurface(d,game);
+  const sky=createSky(d,game),surface=await createSurface(d,game,gardenMirror(d));
   const make=(...bindGroupLayouts)=>d.createPipelineLayout({bindGroupLayouts:[layout,...bindGroupLayouts]});
   const module=d.createShaderModule({label:'Campus',code:'diagnostic(off, derivative_uniformity);\n'+
     frameWGSL+sceneWGSL+surfaceWGSL+detailsWGSL});

@@ -1,3 +1,5 @@
+import {enableFade} from './lod-fade.js';
+import {facadeMorph} from './building-morph.js';
 import {letterBlend,letterShader,letterVertex} from './landmark-letters.js';
 import {common,material,objVert} from './light.js';
 import {sashShadow} from './landmark-reflections.js';
@@ -176,7 +178,7 @@ void main(){
     return;
   }else if(id<=-16.&&id>=-29.){
     vec2 cell=id<=-27.?vec2(-id-23.,0.):id<=-22.?vec2(-id-22.,0.):vec2(-id-14.,1.);
-    vec2 unit=vec2(.125,.2);
+    vec2 unit=vec2(.125,.08);
     vec4 mask=textureGrad(letterMask,(cell+.017+fract(vUv)*.966)*unit,dFdx(vUv)*unit,dFdy(vUv)*unit);
     if(mask.a<.285)discard;
     base*=.188+.941*mask.r;
@@ -245,6 +247,7 @@ export function distantFacade(light,landmark,mask){
     const uniforms=landmark?{...light.u,letterMask:{value:mask}}:light.u;
     const shader=material(uniforms,apertureVertex(landmark?letterVertex(objVert):objVert),flags+common+fragment(landmark),landmark?letterBlend:undefined);
     shader.defaultAttributeValues.opening=[0,0,0,0];
+    enableFade(shader);facadeMorph(shader);
     shader.name=landmark?'Distant landmarks':'Distant masonry';
     shaders[index]=shader
   }

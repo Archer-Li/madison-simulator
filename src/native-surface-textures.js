@@ -1,7 +1,8 @@
 // Native texture inputs are the decoded campus assets. They are never copied
 // through a GL framebuffer. Each array layer filters independently and uses
 // the same orientation, alpha convention and layer index as the source.
-export async function createSurface(device,game){
+
+export async function createSurface(device,game,pond={view:null}){
   const queue=device.queue;
   const kernel=device.createShaderModule({label:'Campus texture mip chain',code:`
     @group(0) @binding(0) var src:texture_2d_array<f32>;
@@ -77,7 +78,7 @@ export async function createSurface(device,game){
   let survey,revision;
   const layout=device.createBindGroupLayout({entries:[
     ...[0,1].map(binding=>({binding,visibility:GPUShaderStage.FRAGMENT,sampler:{type:'filtering'}})),
-    ...[2,3,4,5,6,7,8,9,10].map(binding=>({binding,visibility:GPUShaderStage.FRAGMENT,
+    ...[2,3,4,5,6,7,8,9,10,12].map(binding=>({binding,visibility:GPUShaderStage.FRAGMENT,
       texture:{viewDimension:binding>=5?'2d':'2d-array'}})),
     {binding:11,visibility:GPUShaderStage.VERTEX,texture:{sampleType:'unfilterable-float'}}
   ]});
@@ -87,25 +88,40 @@ export async function createSurface(device,game){
   const defaults=[repeat,clamp,...inputs].map((resource,binding)=>({binding,resource}));
   defaults.push({binding:11,resource:lawn.createView()});
   const neutral=upload(white);
+  defaults.push({binding:12,resource:neutral});
   function sheet(t){
     if(!t||t===white)return neutral;
     if(!sheets.has(t))sheets.set(t,upload(t));
     return sheets.get(t)
   }
-  function bind(image,room,grass,shoulders){
+  function bind(image,room,grass,shoulders,windows){
     // All pages, including glass, share one set of light charts per visit.
     // The adjacent light patches are independent. Mips would bleed across seams.
     const map=t=>t?.value?upload(t.value):neutral;
     const views=room?[map(room.specimens),upload(image,false,true),
       upload((room.glazing??room.sunlight).value,false,true),map(room.paintings??room.prints),
       map(room.probes),map(room.wool??room.bindings)]:
-      [sheet(image),sheet(grass),sheet(shoulders),neutral,neutral,neutral];
-    const result=device.createBindGroup({layout,entries:[...defaults,
+      [sheet(image),sheet(grass),sheet(shoulders),...(windows||[neutral,neutral,neutral])];
+    const bindings=windows&&pond.view?defaults.slice(0,-1).concat({binding:12,resource:pond.view}):defaults;
+    const result=device.createBindGroup({layout,entries:[...bindings,
       ...views.map((resource,i)=>({binding:i+5,resource}))]});
-    cache.set(image,result);
+    if(!windows)cache.set(image,result);
     return result
   }
   const group=bind(white);
+  // One facade material can visit several shops without changing letter
+  // masks. Rebind only on a decoded image or tenant change. The distant
+  // facade can share the same letters but never these shop bindings.
+  let frontage;
+  function windows(image,u){
+    const side=sheet(u.sideMap.value.image?.width?u.sideMap.value:null);
+    const bay=sheet(u.bayPlate.value&&u.bayMap.value.image?.width?u.bayMap.value:null);
+    const rooms=sheet(u.frontagesReady.value>0?u.frontagesMap.value:null);
+    if(frontage?.image!==image||frontage.side!==side||frontage.bay!==bay||frontage.rooms!==rooms||frontage.pool!==pond.view){
+      frontage={image,side,bay,rooms,pool:pond.view,group:bind(image,null,null,null,[side,bay,rooms])}
+    }
+    return frontage.group
+  }
   function forMaterial(m){
     const u=m.uniforms;
     const grid=u?.sodHeights?.value;
@@ -130,6 +146,7 @@ export async function createSurface(device,game){
     if(!image?.image?.width||image.isRenderTargetTexture||image.isDataArrayTexture||
        (image.image.data&&image.image.data.byteLength!==4*image.image.width*image.image.height))return group;
     updates.get(image)?.();
+    if(u?.bayPlate)return windows(image,u);
     return cache.get(image)??bind(image,null,u?.grassMap?.value,u?.shoulders?.value)
   }
   // A dedicated shader (e.g. the motorcycle's animated instruments) can
@@ -138,5 +155,5 @@ export async function createSurface(device,game){
     updates.get(image)?.();
     return sheet(image)
   }
-  return {layout,group,forMaterial,texture,destroy(){lawn.destroy();for(const dispose of live)dispose()}}
+  return {layout,group,forMaterial,texture,pond,destroy(){pond.destroy?.();lawn.destroy();for(const dispose of live)dispose()}}
 }

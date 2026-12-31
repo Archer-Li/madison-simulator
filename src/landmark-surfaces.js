@@ -1,6 +1,9 @@
 /** Close-range surface treatments for the architecture batches. The original
  * object shader handles the shared palette, distant geometry, sunlight and
  * shadow map. Extra channels are local to the architecture batches. */
+import {enableFade} from './lod-fade.js';
+import {facadeMorph} from './building-morph.js';
+import {armoryTransfer,loadArmoryTransfer} from './armory-light.js';
 import * as T from 'three';
 import {letterBlend,letterMode,letterShader,letterVertex} from './landmark-letters.js';
 import {material} from './light.js';
@@ -36,8 +39,9 @@ export const GARDEN_POND=-56;
 const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 function letterMasks(){
   const c=document.createElement('canvas');
-  c.width=1024;c.height=640;
+  c.width=1024;c.height=1600;
   const g=c.getContext('2d');
+  g.translate(0,960);
   g.font='bold 112px Georgia, "Liberation Serif", serif';
   // Give hairlines enough area to survive at street width.
   g.save();g.fillStyle=g.strokeStyle='#fff';g.lineWidth=2.4;g.lineJoin='round';
@@ -58,6 +62,8 @@ function letterMasks(){
   reliefMasks(g);
   const texture=new T.CanvasTexture(c);
   texture.anisotropy=4;
+  // Empty transfer pixels are neutral while the optional chart loads.
+  texture.userData.loading=loadArmoryTransfer(texture).catch(error=>console.warn('Red Gym light chart',error));
   return texture
 }
 export function capitals(m,text,x,y,z,w,h,color){
@@ -83,6 +89,7 @@ vec2 facadePoint(vec3 p,vec3 n){
   return vec2(a.x>a.z?p.z:p.x,p.y);
 }
 ${letterShader}
+${armoryTransfer}
 vec3 reflectedTree(vec3 outdoor,vec3 ray,vec2 horizontal,float depth){
   vec2 pos=vP.xz+horizontal*depth;
   ivec2 cell=reflectionCell(pos);
@@ -189,6 +196,7 @@ void main(){
     vec3 tint=vColor;
     if(id>=100.)tint*=.913+.087*smoothstep(.02,.314,vUv.y);
     vec3 finished=masonryLight(wall,p,n,tint);
+    if(wall==-33.||wall==-34.||wall==-41.)finished*=sqrt(armoryIrradiance(vP,n));
     gl_FragColor=vec4(fogged(finished,vP),1.);
     return;
   }
@@ -207,7 +215,7 @@ void main(){
     return;
   }
   if(id<=-16.&&id>=-29.){
-    vec2 unit=vec2(.125,.2);
+    vec2 unit=vec2(.125,.08);
     vec2 cell=id<=-27.?vec2(-id-23.,0.):id<=-22.?vec2(-id-22.,0.):vec2(-id-14.,1.);
     vec2 atlas=cell+(.017+fract(vUv)*.966);
     vec4 mask=textureGrad(letterMask,atlas*unit,dFdx(vUv)*unit,dFdy(vUv)*unit);
@@ -405,6 +413,7 @@ export function facadeMaterial(light,world){
     canopyAtlas:light.plants.uniforms.trees,treeGrid:{value:reflectionGrid(world)},wallGrid:{value:facadeGrid(world)}};
   const result=material(uniforms,apertureVertex(letterVertex(base.vertexShader)),shared+specular+reflectedFacadeShader+surfaceShader,letterBlend);
   result.defaultAttributeValues.opening=[0,0,0,0];
+  enableFade(result);facadeMorph(result);
   result.name='Stone, joinery and reflected trees';
   raySurface(light,result,'glass');
   cache.set(base,result);
@@ -476,9 +485,9 @@ export function facadeMesh(batch,w,light,lod){
   const software=light.software&&light.u.highQuality.value<.5;
   const {decorated,landmark}=batch.decorated==null?facadeDetail(batch,lod):batch;
   if((lod===0||landmark)&&simple.has(light.solid))
-    return registerGlazing(batch.mesh(distantFacade(light,true,atlas(light.solid)),true));
+    return registerGlazing(batch.mesh(distantFacade(light,true,atlas(light.solid)),true),lod===0);
   if(!software&&(lod===0||landmark))
-    return registerGlazing(batch.mesh(facadeMaterial(light,w),true));
+    return registerGlazing(batch.mesh(facadeMaterial(light,w),true),lod===0);
   const far=distantFacade(light,decorated,decorated?atlas(light.solid):null);
   if(lod){
     const mesh=batch.mesh(far,lod!==2);
@@ -487,5 +496,5 @@ export function facadeMesh(batch,w,light,lod){
   const close=facadeMaterial(light,w),mesh=batch.mesh(close);
   close.onBeforeRender=far.onBeforeRender=nextFacade;
   mesh.userData.facades={close,far};
-  return registerGlazing(mesh)
+  return registerGlazing(mesh,true)
 }

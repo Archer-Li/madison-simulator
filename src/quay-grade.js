@@ -36,7 +36,7 @@ export function landingEdges(w){
 
 export function fitLandings(w,x,z,step,points,normals,uv,indices,scale){
   if(x< -128||x>128||(z!==0&&!(z===-128&&x===-128)))return;
-  const skirt=(128/step+1)**2,span=128*scale+4;
+  const span=128*scale+4;
   const put=(i,X,y,Z)=>{
     const a=w.altitude(X-1.5,Z)-w.altitude(X+1.5,Z);
     const b=w.altitude(X,Z-1.5)-w.altitude(X,Z+1.5);
@@ -60,7 +60,7 @@ export function fitLandings(w,x,z,step,points,normals,uv,indices,scale){
       const Z=(X<west.edge?trail:park).get(row);
       p=[X,w.altitude(X,Z),Z]
     }
-    if(p)put(i,p[0],p[1]-(i>=skirt?Math.min(7,step*.65):0),p[2])
+    if(p)put(i,...p)
   }
   if(step===2)return;
 
@@ -68,7 +68,6 @@ export function fitLandings(w,x,z,step,points,normals,uv,indices,scale){
   // just the triangles touching the line, sharing each inserted vertex.
   const lines=landingEdges(w);
   for(let i=0,count=indices.length;i<count;i+=3){
-    if(indices[i]>=skirt||indices[i+1]>=skirt||indices[i+2]>=skirt)continue;
     for(let j=0;j<3;j++){
       const a=indices[i+j],b=indices[i+(j+1)%3],c=indices[i+(j+2)%3];
       const X=points[a*3];

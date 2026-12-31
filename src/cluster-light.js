@@ -60,7 +60,7 @@ export class ClusterLight{
         // to illuminate the pavement need an exterior spill volume.
         const ground=s.floor??=game.world.altitude(s.x,s.z);
         if(s.y-ground>5.5||s.y-ground<.2)return;
-        const onset=.18+.57*frac(17.37*s.seed);
+        const onset=s.store?.09:.18+.57*frac(17.37*s.seed);
         gain=smoothstep(night,onset,onset+.19);
       }
       gain*=1-smoothstep(d,range-16,range);
@@ -87,7 +87,13 @@ export class ClusterLight{
     };
     for(const group of game.stream?.apertures?.values()||[])for(const s of group)add(s,false);
     for(const s of game.lampProxies?.lamps||[])add(s,true);
-    for(const [x,y,z,,,gain] of game.nightLights?.still||[])add({x,y,z,weight:1-gain},true);
+    // pathLights already handles the nearest entries in this sorted list
+    // with shadowing. A second unshadowed lobe would fill in the shadows.
+    const still=game.nightLights?.still;
+    if(still)for(let i=deviceBins?(game.light.u.lampCount?.value??0):0;i<still.length;i++){
+      const [x,y,z,,,gain]=still[i];
+      add({x,y,z,weight:1-gain},true)
+    }
     if(!list.length)return;
     list.sort((a,b)=>a.d-b.d);
     if(!deviceBins){ids.fill(0);counts.fill(0)}

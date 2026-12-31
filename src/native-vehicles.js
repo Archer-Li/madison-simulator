@@ -95,7 +95,7 @@ fn riderFinish(i:Vary,id:i32,base:vec3f,n:vec3f,view:vec3f)->vec3f{
   let q=reflect(-view,n);
   let r=riderWorld(q,a);
   let day=1.-frame.climate.w;
-  let key=frame.light.rgb*vec3f(1.32,1.14,.94)*day*sh*(1.-.56*frame.climate.x-.32*max(frame.climate.y,frame.climate.z));
+  let key=keyRadiance()*vec3f(1.32,1.14,.94)*sh;
   let fill=mix(vec3f(.119,.102,.093),vec3f(.344,.381,.423),pow(normal.y*.5+.5,2.))*(.06+.94*day);
   let lit=fill+key*saturate(dot(normal,frame.dir.xyz))+localLights(pos,normal);
   let edge=pow(1.-saturate(dot(n,view)),5.);

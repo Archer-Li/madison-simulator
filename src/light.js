@@ -467,11 +467,15 @@ export class Light {
     const touched=[];
     scene.traverseVisible(o=>{
       if(!o.isMesh||!cam.layers.test(o.layers))return;
-      touched.push([o,o.material]);o.material=o.userData.depth||this.depth;
+      const g=o.geometry;
+      touched.push([o,o.material,g.drawRange.count]);o.material=o.userData.depth||this.depth;
+      if(g.userData.casterCount!=null)g.drawRange.count=g.userData.casterCount;
     });
-    this.renderer.render(scene,cam);
-    for(const [o,m] of touched)o.material=m;
-    this.renderer.setRenderTarget(null)
+    try{this.renderer.render(scene,cam)}
+    finally{
+      for(const [o,m,count] of touched){o.material=m;o.geometry.drawRange.count=count}
+      this.renderer.setRenderTarget(null)
+    }
   }
 }
 

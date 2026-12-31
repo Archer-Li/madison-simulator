@@ -1,4 +1,5 @@
 import {DataUtils} from 'three';
+import {districtStream} from './shadow-proxy.js';
 
 // Keep positions and repeating world-space UVs at full precision. Hinge,
 // normal, tint and texture layer occupy three aligned half4 attributes.
@@ -37,6 +38,12 @@ function pack(g){
     bits[k]=half(n?.getX(i)??0);bits[k+1]=half(n?.getY(i)??1);bits[k+2]=half(n?.getZ(i)??0);
     bits[k+4]=half(t?.getX(i)??1);bits[k+5]=half(t?.getY(i)??1);bits[k+6]=half(t?.getZ(i)??1);
     bits[k+7]=half(layer(a,i));
+    // Use spare half components. Keep the original byte so the clustered
+    // window light and the visible pane share exactly the same schedule.
+    if(a.opening){
+      bits[k+3]=half(a.opening.array[4*i+2]);
+      bits[k+11]=half(a.opening.array[4*i+3]*(a.opening.array[4*i+1]?1:-1))
+    }
     if(a.sampleAt){bits[k+8]=half(a.sampleAt.getX(i));bits[k+9]=half(a.sampleAt.getY(i))}
     else if(a.jointIds&&a.weights){
       // No new vertex stream for skinning. Joint IDs index the 15-bone rig,
@@ -87,6 +94,8 @@ export class MeshCache{
     let r=this.cache.get(key);
     if(!r){
       const drop=()=>{
+        if(r.users)return;
+        if(r.shared&&--r.shared.users===0)r.shared.drop();
         for(const b of [r.vertex,r.index,r.instances,r.depth])if(b){this.bytes-=b.size;b.destroy()}
         this.cache.delete(key);key.removeEventListener('dispose',drop)
       };
@@ -95,14 +104,33 @@ export class MeshCache{
     r.used=this.clock;
     return r
   }
+  indices(g,r){
+    if(g.index&&(r.ref!==g.index||r.rev!==g.index.version)){
+      const a=g.index.array;
+      r.ref=g.index;r.rev=g.index.version;
+      r.format=a.BYTES_PER_ELEMENT===4?'uint32':'uint16';
+      r.index=this.upload(r.index,a.BYTES_PER_ELEMENT===1?new Uint16Array(a):a,GPUBufferUsage.INDEX)
+    }
+  }
   mesh(g,depthOnly=false,cut=false){
-    const r=this.entry(g);
+    const r=this.entry(g),stream=districtStream(g,depthOnly,cut);
+    if(stream){
+      // Mixed ivy and opaque partitions share the full layout. Avoid
+      // alternating between two lean layouts within one shadow encoder.
+      const shared=this.mesh(stream,depthOnly&&!cut,cut);
+      if(!r.shared){r.shared=shared;shared.users=(shared.users||0)+1}
+      this.indices(g,r);
+      return {vertex:shared.vertex,depth:shared.depth,index:r.index,format:r.format}
+    }
     const positions=g.attributes.position;
     const lean=depthOnly&&!r.vertex&&!positions.isInterleavedBufferAttribute&&
       positions.itemSize===3&&positions.array instanceof Float32Array;
     if(r.checked===this.clock&&(r.vertex||lean&&r.cut===cut))return r;
     r.checked=this.clock;
-    let dirty=!r.vertex&&(!lean||!r.depth||r.cut!==cut);
+    // A resident fine tile receives a height target when leaving its
+    // ring. It was not part of the original attribute revision list.
+    let dirty=r.vertex?r.heightDelta!==g.attributes.heightDelta:!lean||!r.depth||r.cut!==cut;
+    if(!dirty&&r.shared&&r.vertex&&Object.keys(g.attributes).length!==r.attrs.length)dirty=true;
     if(!dirty)for(const a of r.attrs)if(g.attributes[a.key]!==a.ref||revision(a.ref)!==a.rev){dirty=true;break}
     if(lean){
       if(dirty){
@@ -117,14 +145,10 @@ export class MeshCache{
         this.retire.push(r.depth);r.depth=null
       }
       r.attrs=Object.entries(g.attributes).map(([key,ref])=>({key,ref,rev:revision(ref)}));
+      r.heightDelta=g.attributes.heightDelta;
       r.vertex=this.upload(r.vertex,pack(g))
     }
-    if(g.index&&(r.ref!==g.index||r.rev!==g.index.version)){
-      const a=g.index.array;
-      r.ref=g.index;r.rev=g.index.version;
-      r.format=a.BYTES_PER_ELEMENT===4?'uint32':'uint16';
-      r.index=this.upload(r.index,a.BYTES_PER_ELEMENT===1?new Uint16Array(a):a,GPUBufferUsage.INDEX)
-    }
+    this.indices(g,r);
     return r
   }
   instance(o){

@@ -30,7 +30,9 @@ fn folded(a:LeafInput,shade:bool)->Leaf{
   var size=a.origin.w;
   if(a.dye.w>1.){size*=1.-smoothstep(5.31,9.53,d);}
   var o:Leaf;
-  if(size<.001 || (shade && d>17.28)){o.clip=vec4f(2.,2.,2.,1.);return o;}
+  if(size<.001 || (shade && d>17.28) || fract(a.axis.z*7.137)<frame.foliageYear.w){
+    o.clip=vec4f(2.,2.,2.,1.);return o;
+  }
   let u=a.q.x;
   let v=a.q.y;
   let side=a.form.xy;
@@ -71,11 +73,11 @@ fn folded(a:LeafInput,shade:bool)->Leaf{
   let dryDye=mix(pigment,dry,.344*fract(i.tint.w));
   let dyePeak=max(dryDye.r,max(dryDye.g,dryDye.b));
   let dyeExcess=max(0.,dyePeak-.818);
-  let dye=dryDye*(1.-dyeExcess*dyeExcess/((.148+dyeExcess)*max(.001,dyePeak)))*(1.-.183*frame.climate.y);
-  let c=mix(dye,vec3f(.889,.913,.95),.71*frame.climate.z*smoothstep(.5,.93,n.y));
+  let dye=dryDye*(1.-dyeExcess*dyeExcess/((.148+dyeExcess)*max(.001,dyePeak)))*(1.-.183*frame.weather.x);
+  let c=mix(dye,vec3f(.889,.913,.95),.71*frame.weather.y*smoothstep(.5,.93,n.y));
   let sh=visibility(i.world,n);
   let light=dot(n,frame.dir.xyz);
-  let sun=frame.light.rgb*(1.-frame.climate.w)*(1.-.75*frame.climate.x)*sh;
+  let sun=keyRadiance()*sh;
   let fill=mix(vec3f(.277,.317,.388),vec3f(.009,.017,.043),frame.climate.w)*indirect(i.world,n);
   let through=max(0.,-light)*smoothstep(.003,.023,i.style.z);
   let direct=sun*(vec3f(1.083,.962,.834)*max(.0,light)+vec3f(.34,.215,.091)*through);
@@ -88,7 +90,7 @@ fn folded(a:LeafInput,shade:bool)->Leaf{
   let contact=textureSampleLevel(colors,clamped,i.uv.zw,k,lod+.615).a;
   let weight=(1.-smoothstep(9.41,17.28,i.style.y));
   if((thrownMask+contact)*weight<.014){discard;}
-  let sun=visibility(i.world,vec3f(0.,1.,0.))*(1.-frame.climate.w)*(1.-.75*frame.climate.x);
+  let sun=visibility(i.world,vec3f(0.,1.,0.))*frame.sun.w;
   return vec4f(0.,0.,0.,min(.74,(.413*thrownMask*sun+.35*contact)*weight));
 }
 

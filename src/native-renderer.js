@@ -4,11 +4,12 @@ import {gpuTiming} from './native-timing.js';
 import {MeshCache} from './native-mesh.js';
 import {classify,depthKind} from './native-surface.js';
 import {pipelines} from './native-passes.js';
+import {cameraBytes} from './native-shader.js';
 import {ClusterLight} from './cluster-light.js';
 import {updateParticles,particleState} from './particles.js';
 import {MotorcyclePass} from './native-motorcycle.js';
 import {DistrictView} from './district-view.js';
-import {nativeEnvironment,updateEnvironment,nativeShadows} from './native-environment.js';
+import {nativeEnvironment,nativeWeather,writeNativeWeather,updateEnvironment,nativeShadows} from './native-environment.js';
 import {ranges} from './cascades.js';
 
 const textureUsage=()=>GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING;
@@ -94,7 +95,10 @@ class NativeRenderer{
   // on the entire attachment, so clear each dirty rectangle by drawing it.
   clear(){this.clearTile=true}
   clearDepth(){this.overlay=true}
-  updateWeather(game,dt){updateParticles(game,dt)}
+  updateWeather(game,dt){
+    nativeWeather(game);
+    updateParticles(game,dt)
+  }
   shadows(pos,force){nativeShadows(this.game,pos,force)}
   begin(){
     updateEnvironment(this.game);
@@ -128,12 +132,9 @@ class NativeRenderer{
     this.frustum.setFromProjectionMatrix(vp);
     vp.toArray(data,j);this.inverse.copy(vp).invert().toArray(data,j+16);
     (mode===3?cam:g.camera).position.toArray(data,j+32);data[j+35]=g.time;
-    u.celestialDir.value.toArray(data,j+36);
-    const night=u.twilight.value,sun=1-night,cloud=u.cloudCover.value,dusk=u.dusk.value.z;
-    data[j+39]=sun;
-    data.set([cloud,u.precipitation.value.x,u.precipitation.value.y,night],j+40);
+    writeNativeWeather(data,j,g.light);
+    const dusk=u.dusk.value.z;
     data.set([1,1-.33*dusk,1-.55*dusk,this.optics.u.exposure.value],j+44);
-    g.light.sun.toArray(data,j+48);data[j+51]=u.dayHour.value;
     data.set([this.color.width,this.color.height,mode?0:this.optics.clusters.count,mode],j+52);
     for(let i=0;i<4;i++){
       u.cascadeVP.value[i].toArray(data,j+56+i*16);
@@ -141,7 +142,6 @@ class NativeRenderer{
       t.toArray(data,j+120+i*4);
       data[j+123+i*4]=2*Math.ceil(1.012*ranges[i]+[1,2,6,32][i])/t.z
     }
-    u.plantWind.value.toArray(data,j+136);
     g.landscape?.grade?.corner.toArray(data,j+140);
     data[j+142]=Math.max(1,Math.min(8,cam.projectionMatrix.elements[5]*.625));
     data[j+143]=g.q;
@@ -151,7 +151,7 @@ class NativeRenderer{
     if(this.pages[id])return this.pages[id];
     const d=this.device,buffer=uniform(d,capacity*256);
     const group=d.createBindGroup({layout:this.p.layout,entries:[
-      {binding:0,resource:{buffer:this.cameras,size:576}},
+      {binding:0,resource:{buffer:this.cameras,size:cameraBytes}},
       {binding:1,resource:{buffer,size:192}},
       {binding:2,resource:{buffer:this.poses}}
     ]});
@@ -236,7 +236,8 @@ class NativeRenderer{
       if(!instances||o.frustumCulled&&!this.frustum.intersectsObject(o))return;
       if(outside&&geo.attributes.leafOrigin){leaves.push(o);return}
       if(outside&&geo.attributes.emitter){lanterns.push(o);return}
-      const range=geo.drawRange,total=geo.index?.count??geo.attributes.position.count;
+      const range=geo.drawRange;
+      const total=(shadow?geo.userData.casterCount:null)??geo.index?.count??geo.attributes.position.count;
       const add=(m,start=0,length=total)=>{
         if(!m?.visible)return;
         const first=Math.max(range.start,start);
@@ -293,6 +294,7 @@ class NativeRenderer{
     // visible from the reflected camera as well as from the main view.
     g.landscape.view.render(g.landscape.cells,cam,g.q>0&&cam.position.y<15&&cam.position.z<135);
     this.p.lake.update(this,g,scene,cam);
+    this.p.surface.pond.update(this,g,scene,cam);
     this.district.draw(this,scene,cam,g.stream)
   }
   finish(){

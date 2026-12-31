@@ -25,7 +25,7 @@ export function dressWindows(m,id,start,base){
   if(!select||m.buildingLod>1)return;
   const {pos:p,tile:t,uv}=m;
   for(let i=start;i<=t.length-4;i++){
-    if(![-1,-13,-14,-26].includes(t[i])||t[i+3]!==t[i])continue;
+    if(![-1,-13,-14,-26].includes(Math.round(t[i]))||t[i+3]!==t[i])continue;
     const j=i*2,a=i*3;
     if(uv[j]||uv[j+1]||uv[j+3]||uv[j+6]||!uv[j+7]||uv[j+2]>=roomStride||
        Math.abs(p[a+4]-p[a+1])>.001||Math.abs(p[a+7]-p[a+10])>.001||p[a+10]-p[a+1]<.15)continue;

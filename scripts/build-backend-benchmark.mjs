@@ -15,7 +15,10 @@ await build({build:{outDir:dir},plugins:[{
     }else if(file.endsWith('/src/main.js')){
       after('game=await runtime.prepare(startsInside);',`
       globalThis.routeGame=game;
-      globalThis.routeSetup=()=>game.setOutlook(conditionsQA({season:'fall',time:'morning',weather:'clear'},dateQA(2025,10,15,9)));`);
+      globalThis.routeSetup=(time='morning',weather='clear',season='fall')=>{
+        Object.assign(game.settings,{season,time,weather});
+        return game.setOutlook(conditionsQA({season,time,weather},dateQA(2025,10,15,9)))
+      };`);
       edit('ms>=(still?136:9)','true');
       after('function update(){\n  queued=0;',`
   if(globalThis.routeHold){lastDraw=lastTick=performance.now();queued=requestAnimationFrame(update);return}`);

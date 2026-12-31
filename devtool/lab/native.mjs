@@ -146,7 +146,7 @@ var<private> labCloud:f32;`);
     let sunPart=lin*direct;
     let skyPart=lin*fill*probe+skyBounce;
     let nearby=lin*lamp;
-    let solar=frame.light.rgb*vec3f(1.083,.962,.834)*brightness*day;
+    let solar=keyRadiance()*vec3f(1.083,.962,.834);
     switch mode {
       case 1:{labValue=solar*pow(saturate(towards),.74);}
       case 2:{labValue=vec3f(1.-sh);}
@@ -227,7 +227,7 @@ var<private> labCloud:f32;`);
       after('@fragment fn glowFS(i:Lantern)->@location(0) vec4f{','  if(labMode()!=0){discard;}');
       before('  return vec4f(c*c*(fill+direct+localLights(i.world,n))',`  if(labMode()!=0){
     let lamp=localLights(i.world,n);
-    let solar=frame.light.rgb*(1.-frame.climate.w)*(1.-.75*frame.climate.x)*vec3f(1.083,.962,.834);
+    let solar=keyRadiance()*vec3f(1.083,.962,.834);
     let base=c*c;
     let reflectance=base*(.89+.11*smoothstep(.001,.021,i.style.z));
     let transmitted=sun*vec3f(.34,.215,.091)*through*reflectance;
@@ -253,7 +253,7 @@ var<private> labCloud:f32;`);
       case 25:{x=vec3f(labY(base));}
       case 26:{x=select(vec3f(0.),vec3f(1.),base>vec3f(1.00001));}
       case 53:{x=labValue;}
-      case 55:{x=vec3f(.71*frame.climate.z*smoothstep(.5,.93,n.y));}
+      case 55:{x=vec3f(.71*frame.weather.y*smoothstep(.5,.93,n.y));}
       case 61:{x=vec3f(min(1.,labCluster));}
       case 64:{x=labDensity(labTPM(i.world,i.uv.xy*vec2f(textureDimensions(colors,0))),i.style.y,0);}
       case 65,66:{x=vec3f(.25);}
