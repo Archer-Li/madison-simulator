@@ -319,21 +319,6 @@ void main(){
     float joint=1.-smoothstep(.008,.013+px*.7,min(e.x,e.y));
     base*=mix(1.,.93+.14*hash12(cell+floor(n.xz*9.)),sharp);
     base*=(1.-.24*joint*sharp)*(.96+.07*speckle.g);
-  }else if(id==-54.){
-    // Running bond at true size: 203 mm bricks in 68 mm courses.
-    vec2 q=p/vec2(.2032,.0677);
-    q.x+=.5*mod(floor(q.y),2.);
-    vec2 cell=floor(q),e=min(fract(q),1.-fract(q))*vec2(.2032,.0677);
-    vec2 w=fwidth(p);
-    float sharp=1.-smoothstep(.012,.05,max(w.x,w.y));
-    float joint=1.-smoothstep(.0035,.0065+max(w.x,w.y)*.8,min(e.x,e.y));
-    float fire=hash12(cell+floor(n.xz*7.));
-    float patchy=tex(31.,p*vec2(.089,.054)).g;
-    base=mix(vec3(dot(base,vec3(.299,.587,.114))),base,.8);
-    vec3 mortar=mix(vec3(.62,.59,.54),base,.35);
-    base*=1.+sharp*(.34*fire-.2)*step(.0,fire);
-    base=mix(base,mortar,joint*sharp*.8+.1*(1.-sharp));
-    base*=.86+.09*speckle.b+.15*patchy;
   }else if(id==-31.){
     // Cream brick, with the same fired faces and recessed mortar as the
     // red clay courses. Desaturate before applying the local wall tint.

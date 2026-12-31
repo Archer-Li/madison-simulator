@@ -195,6 +195,9 @@ bool paneOpening(float id,vec3 n,vec3 V,out vec2 shape,out float height,out floa
 `;
 
 export const glazingShader=paneField+`
+vec3 paneBlend(vec3 a,vec3 b,float coverage){
+  return sqrt(max(vec3(0.),mix(a*a,b*b,coverage)));
+}
 vec3 glassColor(vec3 n,vec3 V,vec2 uv,float seed,float detail,float height,float blinds){
   vec2 pane,axis=vec2(n.z,-n.x);
   vec2 p=vec2(dot(vP.xz,axis),vP.y);
@@ -227,7 +230,7 @@ vec3 glassColor(vec3 n,vec3 V,vec2 uv,float seed,float detail,float height,float
     if(shop>.5&&id<0.)inside=serviceBay(inside,n,V,shop);
     else if(shop< -.5&&(id==-14.||id==-1.))inside=displayWindow(inside,n,V,shop);
     else if(id==-1.)inside=vestibuleGlass(inside,n,V);
-    room=mix(room,inside,.887*smoothstep(.147,.654,detail));
+    room=paneBlend(room,inside,.887*smoothstep(.147,.654,detail));
   }
   // A roller shade hangs inside the sash, not on the reflected sky.
   // Its hem, ladder tapes and individual slats are all attached to
@@ -244,7 +247,7 @@ vec3 glassColor(vec3 n,vec3 V,vec2 uv,float seed,float detail,float height,float
     float strings=1.-smoothstep(.001,.004+span*.37,abs(abs(behind.x-.5)-.298));
     vec3 cloth=shadeCloth(seed)*(.91+.081*smudge.b+.084*pane.y);
     cloth*=1.+resolved*lip-.156*hem-.156*strings*resolved;
-    room=mix(room,cloth,blind*.96);
+    room=paneBlend(room,cloth,blind*.96);
   }
   nightGlow=litRoom(seed)*(.32+1.7*dot(room,vec3(.4,.5,.1)))*(1.-.35*blind);
   // Two panes of glass over a dark room. Work in approximate linear light
@@ -275,7 +278,7 @@ bool windowSurface(float id,vec3 n,vec3 V,float detail,out vec3 color){
   vec3 field=vec3(.0);
   if(id!=-15.)field=glassColor(n,V,shape,seed,detail,height,blind);
   if(id>=0.){
-    color=mix(field*shade,paint.rgb,paint.a);
+    color=paneBlend(field*shade,paint.rgb,paint.a);
   }else if(id==-1.)color=field*vColor;
   else if(id==-56.)color=field;
   else{
@@ -305,7 +308,7 @@ bool windowSurface(float id,vec3 n,vec3 V,float detail,out vec3 color){
     float highlight=smoothstep(.0,width,min(dEdge.x,dEdge.y));
     frame*=.949+.117*highlight;
     field*=1.-.194*lip;
-    color=mix(field,litAt(frame,n,frameExposure(vP,n,bar,.88),vP),bar*.973);
+    color=paneBlend(field,litAt(frame,n,frameExposure(vP,n,bar,.88),vP),bar*.973);
   }
   return true;
 }
