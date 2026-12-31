@@ -1,6 +1,48 @@
 # Desktop WebGL 2 and WebGPU comparison
 
-## Branch comparison at 1080p
+## Matched build comparison after the visual fixes
+
+[Main 1904a8b](https://github.com/odysa/madverse/tree/1904a8bc629971a73d87abf019e283b874e0745c) used WebGL 2. [candong/staging c12cb13](https://github.com/odysa/madverse/tree/c12cb1364b07964a8426d7d3d26b56c21fae6b73) used native WebGPU with the tree wells, path and lettering fixes. One desktop Chrome session on 2026-12-31 gave the following equal-weight means.
+
+| Internal resolution | Views | Main FPS | candong/staging FPS | Median per-view P95, main / staging |
+| --- | ---: | ---: | ---: | ---: |
+| 1920 × 1080 | 10 | 119.97 | 120.04 | 10.20 / 9.30 ms |
+| 3840 × 2160 | 5 | 103.25 | 119.78 | 11.70 / 9.30 ms |
+
+At 1080p both builds reached the browser's roughly 120 Hz ceiling. At 4K, staging averaged **16.0% more rendered frames per second**. Differences varied by view. Only one frame interval exceeded 25 ms. None exceeded 50 ms. Each figure comes from a single stationary window. At 1080p the small pacing differences varied between runs. These figures do not establish GPU execution time, CPU submission cost or visual parity.
+
+The same High preset used two WebGL color samples at 1080p and four at 4K, versus one WebGPU sample with postprocess antialiasing. Geometry, shader behavior and renderer counters also differ. The measured gain applies to these builds and this device.
+
+In temporary QA builds, fix both internal targets at the requested dimensions and bypass the game interval gate. Run main first, then staging. For each build use the ten walking poses at 1080p followed by the first five at 4K. Set clear fall morning with bloom enabled and ray tracing off. Pause the loop during arrival. Resume for two seconds of warm-up, then count game frames over at least five wall-clock seconds in the foreground. At each window boundary verify the backend, preset, canvas and primary target. Check game-frame deltas against animation callbacks with frame changes and native submissions where available. All paired eye coordinates matched to the recorded precision. The [30 measurement windows](webgpu-final.csv) include target sizes, pose, eye, frame counts, elapsed milliseconds, mean calls and mean triangles.
+
+The separate imagery review used full-size local Chromium software rendering for repeatable 1920 × 1080 canvas readback. Software timing was excluded. Ten pairs matched camera position and quaternion, vertical field of view, lighting, season and animation time. The review found and corrected green tree wells at the Terrace, a missing shoulder field on Howard Temin Path and incorrect lettering atlas UVs at State Street. In the Terrace pass capture, forcing a fresh load versus visiting three other views first changed 0.879% of displayed pixels around the lake. Treat reflection history and streaming as additional variables.
+
+### 1080p
+
+| Camera | Main FPS | candong/staging FPS | P95 ms, main / staging | FPS change |
+| --- | ---: | ---: | ---: | ---: |
+| Terrace | 119.99 | 120.32 | 10.2 / 9.3 | +0.3% |
+| Lakeshore Path | 120.00 | 119.99 | 10.2 / 9.3 | 0.0% |
+| Bascom Hill | 120.00 | 120.10 | 10.0 / 9.3 | +0.1% |
+| State Street | 120.00 | 120.00 | 10.2 / 9.3 | 0.0% |
+| Lake Mendota | 120.00 | 119.99 | 10.2 / 9.3 | 0.0% |
+| Hagenah | 120.05 | 119.90 | 10.3 / 9.3 | -0.1% |
+| Red Gym | 120.00 | 120.10 | 10.3 / 9.2 | +0.1% |
+| Carillon | 120.00 | 120.00 | 10.2 / 9.3 | 0.0% |
+| Garden | 120.04 | 120.02 | 10.2 / 9.3 | 0.0% |
+| Backlit canopy | 119.60 | 119.98 | 10.3 / 9.3 | +0.3% |
+
+### 4K
+
+| Camera | Main FPS | candong/staging FPS | P95 ms, main / staging | FPS change |
+| --- | ---: | ---: | ---: | ---: |
+| Terrace | 120.00 | 119.20 | 10.2 / 9.3 | -0.7% |
+| Lakeshore Path | 100.39 | 119.99 | 11.7 / 9.3 | +19.5% |
+| Bascom Hill | 88.98 | 119.90 | 13.0 / 9.1 | +34.7% |
+| State Street | 86.86 | 120.00 | 13.3 / 9.3 | +38.2% |
+| Lake Mendota | 120.00 | 119.80 | 8.7 / 9.3 | -0.2% |
+
+## Earlier branch comparison at 1080p
 
 On 2026-12-31, we tested [main 1904a8b](https://github.com/odysa/madverse/tree/1904a8bc629971a73d87abf019e283b874e0745c) on WebGL 2 against [staging 065e17e](https://github.com/odysa/madverse/tree/065e17ef0916b7708b54fb5ddb22b5d5ba735584) on native WebGPU. Both averaged **120 FPS** on this desktop, at the browser callback ceiling. The median of the ten per-view P95 intervals was **8.8 ms on main and 9.3 ms on staging**. Neither sweep had a frame interval above 25 ms. With one window per view, the small pacing difference needs repeat measurements.
 
