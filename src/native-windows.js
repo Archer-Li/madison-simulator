@@ -3,9 +3,16 @@ import {counters,displays,frontages,plates} from './shop-windows.js';
 // Reuse the storefront survey from the GL facade. Signed plate indices
 // select either the bar/bakery slot (-) or the other local display (+).
 const vec=(...xs)=>'vec'+xs.length+'f('+xs.map(x=>x.toFixed(4)).join(',')+')';
-const site=([,name,x,z,y,d])=>vec(x,y,z,d)+', '+(plates[name]??(name==='cookies'?-2:-1));
-const address=(row,i)=>'    case '+i+': { shop=Tenant('+site(row)+'); }';
-const locations=[...counters.map((r,i)=>address(r,i+1)),...displays.map((r,i)=>address(r,-1-i))].join('\n');
+// With 4x MSAA the nine-way switch in the shared facade shader caused
+// a large slowdown on Chrome / Apple GPU, even on walls far from a shop.
+// Select both fields using the same signed tag. Zero is the unknown plate.
+function address([,name,x,z,y,d],tag){
+  const plate=plates[name]??(name==='cookies'?-2:-1);
+  return `  shop.centerDepth=select(shop.centerDepth,${vec(x,y,z,d)},tag== ${tag});
+  shop.plate=select(shop.plate,${plate},tag== ${tag});`
+}
+const locations=[...displays.map((r,i)=>address(r,-1-i)).reverse(),
+  ...counters.map((r,i)=>address(r,i+1))].join('\n');
 
 export const windowWGSL=`
 struct Tenant { centerDepth:vec4f, plate:i32 }
@@ -39,10 +46,8 @@ fn storefront(base:vec3f,world:vec3f,n:vec3f,V:vec3f,tag:i32,range:f32)->vec3f{
     return mix(base,wall*.78,1.-smoothstep(29.,49.,range));
   }
   var shop:Tenant;
-  switch(tag){
 ${locations}
-    default: {return base;}
-  }
+  if(shop.plate==0){return base;}
   let side=shop.plate<0;
   if(select(obj.extra.z,-obj.extra.y,side)!=f32(shop.plate)){return base;}
   let offset=world-shop.centerDepth.xyz;

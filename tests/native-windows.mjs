@@ -14,6 +14,10 @@ const sites=[...counters.map((s,i)=>[s,i+1]),...displays.map((s,i)=>[s,-1-i]),
     name,x,y,z,tag,side:name==='cookies'?2:name==='tavern'?1:0,bay:plates[name]??0
   }));
 for(const [i,[x,z,y]] of frontages.entries())sites.push({name:'frontages',x,y,z,tag:0,style:i?10+i:1});
+// Unknown signed tags must leave the fallback visible even with a loaded
+// map in the matching texture slot.
+sites.push({...sites[0],tag:counters.length+1,invalid:true},
+  {...sites[counters.length+1],tag:-displays.length-1,invalid:true});
 const code='diagnostic(off, derivative_uniformity);\n'+frameWGSL+sceneWGSL+surfaceWGSL+detailsWGSL+`
 @fragment fn paneTest(@builtin(position) p:vec4f)->@location(0) vec4f{
   var i:Vary;
@@ -39,7 +43,7 @@ try{
       body:readFileSync(new URL(path,import.meta.url))})
   });
   await page.goto('http://localhost/');
-  const {results,error}=await page.evaluate(async({cameraBytes,code,sites})=>{
+  async function renderWindows({cameraBytes,code,sites,count}){
     const {createSurface}=await import('/textures.js');
     const d=await(await navigator.gpu.requestAdapter()).requestDevice();
     d.pushErrorScope('validation');
@@ -52,7 +56,7 @@ try{
     const pipeline=await d.createRenderPipelineAsync({
       layout:d.createPipelineLayout({bindGroupLayouts:[a,surface.layout]}),
       vertex:{module,entryPoint:'triangle'},
-      fragment:{module,entryPoint:'paneTest',targets:[{format:'rgba8unorm'}]}
+      multisample:{count},fragment:{module,entryPoint:'paneTest',targets:[{format:'rgba8unorm'}]}
     });
     const entries=[cameraBytes,192].map((size,binding)=>({binding,resource:{
       buffer:d.createBuffer({size,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
@@ -60,10 +64,12 @@ try{
     const matrices=d.createBindGroup({layout:a,entries});
     const color=d.createTexture({size:[64,32],format:'rgba8unorm',
       usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC});
+    const ms=count>1?d.createTexture({size:[64,32],format:'rgba8unorm',sampleCount:count,
+      usage:GPUTextureUsage.RENDER_ATTACHMENT}):null;
     const output=d.createBuffer({size:8192,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
     const letterMask={value:{image:{width:1,height:1,data:new Uint8Array([0,0,0,255])}}};
     const images=new Map(),blank={value:{image:null}},results=[];
-    for(const {name,x,y,z,tag,style=0,side=0,bay=0} of sites){
+    for(const {name,x,y,z,tag,invalid=false,style=0,side=0,bay=0} of sites){
       if(!images.has(name)){
         const image=new Image();
         image.src='/'+name+'.webp';await image.decode();
@@ -82,7 +88,8 @@ try{
         const group=surface.forMaterial({uniforms});
         if(group!==surface.forMaterial({uniforms}))throw Error('unstable facade binding');
         const cmd=d.createCommandEncoder();
-        const pass=cmd.beginRenderPass({colorAttachments:[{view:color.createView(),loadOp:'clear',storeOp:'store'}]});
+        const pass=cmd.beginRenderPass({colorAttachments:[{view:(ms||color).createView(),
+          resolveTarget:ms?color.createView():undefined,loadOp:'clear',storeOp:'store'}]});
         pass.setPipeline(pipeline);pass.setBindGroup(0,matrices);pass.setBindGroup(1,group);pass.draw(3);pass.end();
         cmd.copyTextureToBuffer({texture:color},{buffer:output,bytesPerRow:256},[64,32]);
         d.queue.submit([cmd.finish()]);await output.mapAsync(GPUMapMode.READ);
@@ -94,15 +101,19 @@ try{
       const plate=delta(day,await draw(false)),angle=delta(day,await draw(true,2.3));
       const night=delta(day,await draw(true,0,1));
       const far=style?0:delta(await draw(true,0,0,56),await draw(false,0,0,56));
-      results.push({name,tag,style,plate,angle,night,far})
+      results.push({name,tag,invalid,style,plate,angle,night,far})
     }
     const error=(await d.popErrorScope())?.message;
     surface.destroy();d.destroy();return {results,error}
-  },{code,cameraBytes,sites});
-  console.table(results);
-  assert(!error,error);
-  for(const sample of results){
-    assert(sample.plate>3&&sample.angle>2&&sample.night>2,JSON.stringify(sample));
-    assert.equal(sample.far,0)
+  }
+  for(const count of [1,4]){
+    const {results,error}=await page.evaluate(renderWindows,{code,cameraBytes,sites,count});
+    console.table(results);
+    assert(!error,error);
+    for(const sample of results){
+      if(sample.invalid){assert.equal(sample.plate,0);continue}
+      assert(sample.plate>3&&sample.angle>2&&sample.night>2,JSON.stringify(sample));
+      assert.equal(sample.far,0)
+    }
   }
 }finally{await browser.close()}
