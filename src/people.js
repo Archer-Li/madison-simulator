@@ -1031,12 +1031,12 @@ export class People{
       const dance=ev;
       const dancing=!!(dance&&dance.applyPose&&entry.dancing);
       let heading=Math.atan2(dx,dz)-side;
-      if(dancing){
+      if(dancing&&Number.isFinite(dance.x)&&Number.isFinite(dance.z)){
         // Orient every heard NPC radially around the Hot Dog Mobile, turning their
-        // back to the vehicle (especially during the iconic "Tie Shan Kao" segment).
-        const beat=((time-dance.started)*(8/4.2))%8;
+        // back to the vehicle across the entire event duration (no midpoint spin at 4.2 s).
+        const elapsed=time-dance.started;
         const radialOut=Math.atan2(X-dance.x,Z-dance.z);
-        const turnIn=clamp(beat/.45)*clamp((8-beat)/.45);
+        const turnIn=clamp(elapsed/.24)*clamp((dance.duration-elapsed)/.24);
         const smooth=turnIn*turnIn*(3-2*turnIn);
         const delta=((radialOut-heading+3*PI)%TAU)-PI;
         heading+=delta*smooth;

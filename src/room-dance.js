@@ -123,17 +123,17 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
     if(!reduce){
       if(stepping)step(ankle,space&&targets[i],side===dir,t);
       else if(jntm){
-        // Iconic "Tie Shan Kao" one-legged backward heel tuck while opposite foot stays planted!
+        // Iconic "Tie Shan Kao" one-legged backward heel tuck while opposite foot stays planted;
+        // smoothly blend heel() out as kick rises to avoid any 1-frame snap.
         const kick=side>0?wB*amount*clamp(.55+.45*hit1):0;
-        if(kick>.001){
+        const lift=.16*Math.max(0,side*hit1)**2*(1-wB)*(1-kick);
+        if(lift>1e-5)heel(actor,i,shoe,ankle,lift*amount);
+        if(kick>1e-5){
           const sweep=kick*kick;
           ankle.y+=.34*kick;
           ankle.z-=.22*sweep;
           ankle.x-=.04*sweep;
           shoe.multiply(turn.makeRotationX(.68*sweep));
-        }else{
-          const lift=.16*Math.max(0,side*hit1)**2*(1-wB);
-          heel(actor,i,shoe,ankle,lift*amount);
         }
       }else{
         const lift=twist?.208*Math.max(0,side*pulse)**2:.144*Math.max(0,side*sin(half))**2;
