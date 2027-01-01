@@ -1,6 +1,8 @@
 # Desktop WebGL 2 and WebGPU comparison
 
-[Latest ten-view results and visual checks](campus-quality.md) include night, shop interiors, rain, snow and the garden pond.
+[Latest main vs staging](main-comparison.md) compares the default renderers after merging the Rust worker changes. [All 80 measurements](main-comparison.csv)
+
+[Earlier same-build results and visual checks](campus-quality.md) include night, shop interiors, rain, snow and the garden pond.
 
 ## Earlier five-view baseline
 
