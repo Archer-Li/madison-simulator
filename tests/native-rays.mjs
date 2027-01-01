@@ -85,6 +85,9 @@ try{
     g.render(0);
     check(rays.frames>0&&rays.generation===generation&&full===1,'Static field never uploaded');
     const data=u.rayAtlas.value.image.data,first=data.slice(4*world.start),before=moving;
+    // Align the on, off and control frames to the same centre sample.
+    // Reprojecting RT history into the raster control biases both deltas.
+    g.optics.temporal.reset();
     g.render(.076);
     check(full===1&&moving>before&&world.generation===generation,'Expected only a moving BVH upload');
     check(first.some((v,i)=>v!==data[4*world.start+i]),'Motion data unchanged');
@@ -100,16 +103,18 @@ try{
     const on=pixels(),reflection=await hits(rays.reflection),diffuse=await hits(rays.diffuse);
     check(reflection>0&&diffuse>0,'No ray hits on the Terrace');
     choose('off');
+    g.optics.temporal.reset();
     g.render(0);
     const off=pixels();
     check(!world.enabled&&!world.worker&&!world.active&&!u.rayAtlas.value,'Worker or CPU field retained');
     check(!rays.reflection&&!rays.diffuse,'Ray targets retained');
     // Compare against another frozen raster frame to exclude unrelated changes.
+    g.optics.temporal.reset();
     g.render(0);
     const control=pixels();
     const difference=(a,b)=>a.reduce((sum,v,i)=>sum+Number(Math.abs(v-b[i])>1),0);
     const changed=difference(on,off),noise=difference(off,control);
-    check(changed>noise+100,'No measurable change in the final colour image');
+    check(changed>noise+100,'No measurable change in final colour: '+changed+' vs '+noise);
     choose('auto');
     const auto=g.q>0&&!g.compact&&!g.software;
     check(world.enabled===auto,'Incorrect automatic selection');

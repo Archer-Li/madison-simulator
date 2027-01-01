@@ -83,6 +83,17 @@ try{
     console.log('Temporal test exposures',r.frames-last);
     check(t.taps===52&&r.frames===last+4&&t.frames===0,'Missing four shutter samples');
     check(capture.every(([x,y,w],i)=>w===-i/(1+i))&&new Set(capture.map(([x,y])=>x+','+y)).size===4,'Bad shutter positions');
+    if(process.env.COVERAGE){
+      // Exercise the hardware-only attachment path even on a software adapter.
+      const compact=g.compact;
+      await r.p.prepareHigh();
+      g.software=g.compact=false;
+      r.setSize(384,224);
+      g.focus=null;g.render(0);
+      await r.device.queue.onSubmittedWorkDone();
+      check(r.multisample&&g.optics.samples===4&&g.optics.history,'Missing 4× HDR/depth resolve with TAA');
+      g.software=software;g.compact=compact;
+    }
     g.focus=null;settings.quality='0';g.apply();g.render(0);
     check(!t.active&&t.mix.value===0&&!t.buffers,'Performance retained history');
     await r.device.queue.onSubmittedWorkDone();

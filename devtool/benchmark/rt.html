@@ -21,11 +21,13 @@ output{color:#f6d981}small{color:#b7c4c2}
 <div id="stage"></div>
 <footer><output id="note">Ready</output><small id="hint"></small></footer>
 <pre id="results"></pre>
+<div id="gallery"></div>
 <script type="module">
 const $=id=>document.getElementById(id),opts=new URLSearchParams(location.search);
 const stage=$('stage'),run=$('run'),note=$('note'),out=$('results');
-const smoke=opts.get('smoke')==='1',size=smoke?[320,180]:[3840,2160];
-const all=[
+const gallery=$('gallery'),capture=opts.get('capture')==='1';
+const smoke=opts.get('smoke')==='1',size=smoke?[320,180]:capture||opts.has('hd')?[1920,1080]:[3840,2160];
+const route=[
   {"scene":"01-terrace","pose":[41.15,30.75,359,-6],"eye":[41.15,5.26,30.75],"time":"morning","weather":"clear","season":"fall"},
   {"scene":"02-lakeshore","pose":[-697,-100.7,289,-2],"eye":[-697,4.13,-100.7],"time":"morning","weather":"clear","season":"fall"},
   {"scene":"03-bascom","pose":[-226,198,278,5],"eye":[-226,26.19,198],"time":"morning","weather":"clear","season":"fall"},
@@ -37,10 +39,14 @@ const all=[
   {"scene":"09-snow","pose":[102,144,25,8],"eye":[102,4.39,144],"time":"afternoon","weather":"snow","season":"winter"},
   {"scene":"10-pond","pose":[-1100.48,29.47,270,-19],"eye":[-1100.48,8.2,29.47],"time":"morning","weather":"clear","season":"fall"}
 ];
+const poses={"night":[572,240,270,-5,"night","clear","fall"],"pond":[-1100.48,29.47,270,-19,"morning","clear","fall"],"windows":[577.9,235.6,12,2,"afternoon","clear","fall"],"snow":[102,144,25,8,"afternoon","snow","winter"],"sunset":[45.2,2.49,283,4,"sunset","clear","fall"],"rain":[41.15,30.75,358,-13,"morning","rain","fall"],"redgym":[102,144,25,13,"morning","clear","fall"],"parallax":[566.6,234.1,15,1,"night","clear","fall"],"lakeshore":[-697,-100.7,289,-2,"morning","clear","fall"],"bascom":[-226,198,278,5,"morning","clear","fall"],"garden":[-1091,23,32,2,"morning","clear","fall"],"hagenah":[81.55,190.5,0,0,"morning","clear","fall"],"carillon":[-385,111,297,17,"morning","clear","fall"]};
+const review=Object.entries(poses).map(([scene,[x,z,yaw,pitch,time,weather,season]])=>
+  ({scene,pose:[x,z,yaw,pitch],time,weather,season}));
+const all=capture?review:route;
 const ids=opts.get('views')?.split(',').map(Number)??(smoke?[1]:all.map((_,i)=>i+1));
 const scenes=ids.map(i=>all[i-1]);
 for(const id of ['renderer','rt'])if(opts.has(id))$(id).value=opts.get(id);
-$('hint').textContent=(smoke?'320 × 180 · software smoke test only · 3 frames':'3840 × 2160 · High · 2 s warm-up · 5 s sample')+' · '+scenes.length+' views · Keep this tab visible.';
+$('hint').textContent=(smoke?'320 × 180 · software smoke test only · 3 frames':size.join(' × ')+' · High · TAA + 4× MSAA · HDR · '+(capture?'1 s warm-up · 2 s sample':'2 s warm-up · 5 s sample'))+' · '+scenes.length+' views · Keep this tab visible.';
 let f,visible,profile=false;
 const timing=$('timing');
 timing.checked=opts.get('profile')==='1';
@@ -68,6 +74,9 @@ async function load(gpu,rt){
   await wait(()=>f.contentDocument?.getElementById('play')&&f.contentDocument.readyState==='complete','loading game');
   const win=f.contentWindow;
   win.routeSize=size;
+  // Use a common half-float target and sample count on desktop, including
+  // above the normal WebGL 2 HDR memory budget. Never override device support.
+  win.routeMatch=!smoke;
   win.document.getElementById('play').click();
   await wait(()=>win.routeGame?.frame>0&&!win.document.getElementById('hud')?.hidden,'first frame');
   const g=win.routeGame;
@@ -103,7 +112,7 @@ async function sample({g,win},gpu,rt,where,tag){
   const setupMs=rnd(performance.now()-startWait);
   status('warming');
   const warm=performance.now(),atWarm=g.frame;
-  await wait(()=>smoke?g.frame>atWarm:performance.now()-warm>=2000,'warm-up');
+  await wait(()=>smoke?g.frame>atWarm:performance.now()-warm>=(capture?1000:2000)&&g.optics.samples===4&&g.optics.u.historyMix.value>.8,'warm-up');
   const checkState=()=>{
     const image=g.optics.image;
     check(g.outlook?.season===season&&g.outlook?.weather===weather&&g.settings.time===time,'Scene preset changed');
@@ -112,8 +121,10 @@ async function sample({g,win},gpu,rt,where,tag){
     if(!gpu){const gl=g.renderer.getContext();check(!gl.isContextLost()&&!gl.getError(),'WebGL error')}
     check(visible&&!document.hidden&&!win.routeHold&&win.routeGame===g&&!!g.native===gpu&&!g.native?.errors?.length,'Lost foreground, renderer or game');
     check(g.settings.rays===rt&&g.q===2&&g.settings.bloom!==false,'Quality changed');
+    check(smoke||g.optics.samples===4&&g.optics.history&&g.optics.u.historyMix.value>.8,'AA mismatch');
+    check(smoke||(gpu?image.format==='rgba16float':g.optics.wide),'HDR mismatch');
     check(image?.width===size[0]&&image.height===size[1]&&g.canvas.width===size[0]&&g.canvas.height===size[1],'Invalid target '+image?.width+' x '+image?.height);
-    check(g.camera.position.toArray().every((n,i)=>Math.abs(n-eye[i])<.04),'Eye drift '+g.camera.position.toArray());
+    check(!eye||g.camera.position.toArray().every((n,i)=>Math.abs(n-eye[i])<.04),'Eye drift '+g.camera.position.toArray());
     check(Math.abs(g.state.yaw-yaw)<.02&&Math.abs(g.state.pitch-pitch)<.02,'Pose drift '+[g.state.yaw,g.state.pitch]);
     check(on?traces():!field.active&&!field.worker&&(!gpu||!pass.active),'RT state drift');
   };
@@ -125,7 +136,7 @@ async function sample({g,win},gpu,rt,where,tag){
   if(profile)check(timer,'GPU timestamp queries unavailable');
   let previous=timer?.latest;
   let calls=0,triangles=0,last=first,prior=start,now=start,callbacks=0,traceFrames=0;
-  while(smoke?ts.length<3:now-start<5000){
+  while(smoke?ts.length<3:now-start<(capture?2000:5000)){
     now=await tick();callbacks++;
     if(now-start>120000)throw Error('Frame timeout');
     if(g.frame!==last){
@@ -153,7 +164,8 @@ async function sample({g,win},gpu,rt,where,tag){
   ts.sort((a,b)=>a-b);
   const pct=p=>rnd(ts[Math.ceil(p*ts.length)-1]);
   const data={contexts:win.routeContexts,backend,scene,eye:g.camera.position.toArray().map(rnd),pose,time,season,weather,target:size,
-    q:g.q,scale:1,rt,bloom:g.settings.bloom!==false,samples:gpu?g.native.color.sampleCount:g.optics.samples,
+    q:g.q,scale:1,rt,bloom:g.settings.bloom!==false,samples:g.optics.samples,
+    taa:g.optics.history,mix:g.optics.u.historyMix.value,hdr:gpu?g.native.color.format==='rgba16float':g.optics.wide,
     frames:last-first,ms:rnd(now-start),fps:rnd(1000*(last-first)/(now-start)),raf:rnd(1000*callbacks/(now-start)),
     p50:pct(.5),p95:pct(.95),over25:ts.filter(x=>x>25).length,over50:ts.filter(x=>x>50).length,
     calls:rnd(calls/ts.length),triangles:Math.round(triangles/ts.length),smoke,software:g.software,compact:g.compact,
@@ -163,11 +175,21 @@ async function sample({g,win},gpu,rt,where,tag){
     check(timings.length>=3,'Not enough GPU timestamps');
     data.timings=timings
   }
+  if(capture){
+    // Read the real-time frame immediately after presentation. A photo would
+    // change the temporal sequence, depth of field and ray budget.
+    g.render(0,{force:true});
+    const img=document.createElement('img');
+    img.alt=backend+' · '+scene+' · RT '+rt;
+    img.src=g.canvas.toDataURL('image/webp',.93);
+    img.width=320;
+    gallery.append(img);
+  }
   out.textContent+=JSON.stringify(data)+'\n';
 }
 run.onclick=async()=>{
   visible=!document.hidden;profile=timing.checked;timing.disabled=run.disabled=$('renderer').disabled=$('rt').disabled=true;
-  out.textContent='';note.dataset.state='running';
+  gallery.replaceChildren();out.textContent='';note.dataset.state='running';
   const render=$('renderer').value,rt=$('rt').value;
   try{
     if(profile)check(render==='webgpu'&&rt==='on','Choose staging WebGPU and RT on for GPU timestamps');

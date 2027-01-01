@@ -12,6 +12,9 @@ await build({build:{outDir:dir},plugins:[{
     if(file.endsWith('/src/runtime.js')){
       edit('const W=Math.max(1,Math.round(w*k)),H=Math.max(1,Math.round(h*k));',
         'const [W,H]=globalThis.routeSize||[1920,1080];');
+    }else if(file.endsWith('/src/optics.js')){
+      edit('const interactiveTwo=!!(', 'const interactiveTwo=!globalThis.routeMatch&&!!(');
+      edit('const wide=keepHighlights(', 'const wide=globalThis.routeMatch?this.highlightSupport.multi:keepHighlights(');
     }else if(file.endsWith('/src/main.js')){
       after('game=await runtime.prepare(startsInside);',`
       globalThis.routeGame=game;
@@ -30,4 +33,4 @@ await build({build:{outDir:dir},plugins:[{
 const html=readFileSync(dir+'/index.html','utf8');
 if(!html.includes('<head>'))throw Error('No benchmark document head');
 writeFileSync(dir+'/index.html',html.replace('<head>','<head>\n<script src="./isolate.js"></script>'));
-for(const file of ['isolate.js','compare.html'])copyFileSync('devtool/benchmark/'+file,dir+'/'+file);
+for(const file of ['isolate.js','compare.html','rt.html'])copyFileSync(new URL('../devtool/benchmark/'+file,import.meta.url),dir+'/'+file);
