@@ -406,7 +406,7 @@ class GpuTimer{
 export class PerfProbe{
   constructor(runtime){
     this.runtime=runtime;
-    this.gl=runtime.renderer.getContext?.();
+    this.gl=runtime.renderer?.getContext?.();
     this.compile=null;
     this.uploads=new UploadTracker(this.gl);
     this.gpuLabel=this.gl?'WebGL2 GPU':'WebGPU';

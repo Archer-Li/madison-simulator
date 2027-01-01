@@ -444,7 +444,7 @@ async function prepare(startsInside=!!initialVisit){
       });
       // Keep the dynamic import behind a build-time condition. Otherwise Vite
       // can extract the profiler stylesheet into the public game's CSS.
-      if(import.meta.env.DEV||import.meta.env.MODE==='perf'){
+      if((import.meta.env.DEV||import.meta.env.MODE==='perf')&&game.renderer){
         const {attach}=await import('../devtool/perf/index.js');
         attach(game,atlas);
         if(pendingPerf){pendingPerf=false;game.perf.setMode('full')}
