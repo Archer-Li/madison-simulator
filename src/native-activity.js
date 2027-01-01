@@ -52,7 +52,7 @@ struct Output{
   return o;
 }
 ${spec.fragment}`;
-  return {code,inputs,buffers,uniforms,maps}
+  return {code,inputs,buffers,uniforms,maps,shadow:spec.shadow}
 }
 
 const reduceWGSL=`
@@ -82,7 +82,7 @@ export class ActivitySurface{
     this.bindings=new Map();this.buffers=new Map();this.images=new Map();
     this.draws=new Map();this.programs=new Map();
     this.normal=new Matrix3();
-    this.data=new Float32Array(128);
+    this.data=new Float32Array(160);
     if(this.overlay){
       const world=native.domElement;
       el.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
@@ -207,8 +207,16 @@ export class ActivitySurface{
     }
     d.queue.writeBuffer(draw.buffer,0,values,0,at);
     const maps=p.maps.map(name=>this.texture(m.uniforms[name].value));
-    if(draw.program!==p||maps.some((v,i)=>draw.maps[i]!==v)){
+    // A frozen activity can reuse the depth atlas from the world that
+    // produced its background. It does not own or dispose that texture.
+    const shadow=p.shadow?.();
+    if(draw.program!==p||draw.shadow!==shadow||maps.some((v,i)=>draw.maps[i]!==v)){
       const resources=[{buffer:draw.buffer},...maps.flatMap(v=>[v.view,v.sampler])];
+      if(shadow){
+        this.compare??=d.createSampler({compare:'less-equal',minFilter:'linear',magFilter:'linear'});
+        resources.push(shadow,this.compare)
+      }
+      draw.shadow=shadow;
       draw.group=d.createBindGroup({layout:p.pipeline.getBindGroupLayout(0),
         entries:resources.map((resource,binding)=>({binding,resource}))});
       draw.program=p;draw.maps=maps

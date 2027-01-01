@@ -29,6 +29,7 @@ function packCutout(g){
 }
 function pack(g){
   const a=g.attributes,p=a.position,n=a.normal,u=a.spot||a.uv,t=a.tint||a.color||a.coat||a.footprint;
+  const wake=a.flow||a.trail;
   const h=a.hinge||a.wallDelta||a.heightDelta||a.lever;
   const data=new Float32Array(p.count*11),bits=new Uint16Array(data.buffer);
   for(let i=0,j=0;i<p.count;i++,j+=11){
@@ -44,7 +45,10 @@ function pack(g){
       bits[k+3]=half(a.opening.array[4*i+2]);
       bits[k+11]=half(a.opening.array[4*i+3]*(a.opening.array[4*i+1]?1:-1))
     }
-    if(a.sampleAt){bits[k+8]=half(a.sampleAt.getX(i));bits[k+9]=half(a.sampleAt.getY(i))}
+    if(wake){
+      bits[k+8]=half(wake.getX(i));bits[k+9]=half(wake.getY(i));
+      bits[k+10]=half(wake.getZ(i));bits[k+11]=half(wake.getW(i))
+    }else if(a.sampleAt){bits[k+8]=half(a.sampleAt.getX(i));bits[k+9]=half(a.sampleAt.getY(i))}
     else if(a.jointIds&&a.weights){
       // No new vertex stream for skinning. Joint IDs index the 15-bone rig,
       // so two fit exactly in each half. Reuse vertex tint for weights.
@@ -153,15 +157,15 @@ export class MeshCache{
   }
   instance(o){
     if(!o.isInstancedMesh)return this.identity;
-    const r=this.entry(o),m=o.instanceMatrix,t=o.instanceColor;
-    if(r.matrix!==m||r.mv!==m.version||r.tv!==t?.version||o.count>r.count){
+    const r=this.entry(o),m=o.instanceMatrix,motion=o.geometry?.attributes?.motion,t=motion||o.instanceColor;
+    if(r.matrix!==m||r.mv!==m.version||r.tint!==t||r.tv!==t?.version||o.count>r.count){
       const data=new Float32Array(o.count*20);
       for(let i=0,j=0;i<o.count;i++,j+=20){
         for(let k=0;k<16;k++)data[j+k]=m.array[i*16+k];
-        data[j+16]=t?.getX(i)??1;data[j+17]=t?.getY(i)??1;data[j+18]=t?.getZ(i)??1;data[j+19]=1
+        data[j+16]=t?.getX(i)??1;data[j+17]=t?.getY(i)??1;data[j+18]=t?.getZ(i)??1;data[j+19]=motion?.getW(i)??1
       }
       r.instances=this.upload(r.instances,data);
-      r.mv=m.version;r.matrix=m;r.tv=t?.version;r.count=o.count
+      r.mv=m.version;r.matrix=m;r.tint=t;r.tv=t?.version;r.count=o.count
     }
     return r.instances
   }

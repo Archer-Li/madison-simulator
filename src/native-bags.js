@@ -29,8 +29,6 @@ const kit={
 const surface=`
 var<private> point:vec3f;
 var<private> sight:vec3f;
-// The active native kit uses direct sun and analytic bag and board shadows.
-const daylight=1.;
 fn sat(x:f32)->f32{return clamp(x,0.,1.);}
 fn hash(p:vec2f)->f32{
   var a=fract(p.xyx*vec3f(.1031,.1237,.1271));
@@ -172,7 +170,7 @@ const board={
     }
   }
   paint+=.059*fleck;
-  let beam=daylight;
+  let beam=daylight();
   var finish=lit(paint,N,.68+.19*lacquer,beam);
   finish*=1.-bags(beam)*vec3f(.61,.564,.535);
   return vec4f(finish,1.);
@@ -194,7 +192,7 @@ const shadows={
   let joint=box(point.xz+vec2f(.0,.025),vec2f(.288,.014),.003);
   let leg=length(vec2f(abs(point.x)-.27,point.z+1.14));
   let dirt=1.-smoothstep(.02,.092,leg);
-  let beam=daylight;
+  let beam=daylight();
   var cover=.46*projShade*beam;
   // Only the active game has bags moving above the grass.
   cover=max(cover,.548*bags(beam));
@@ -230,15 +228,47 @@ const cloth={
   let stitch=(noise(p*22.)-.5)*sat(1.28-13.*length(span));
   yarn*=1.+.189*stitch+.101*weave+.155*(hash(floor(p*79.))-.5)*fine;
   yarn*=1.-.176*smoothstep(.56,.988,r);
-  var result=lit(yarn,N,.47,daylight);
+  var result=lit(yarn,N,.47,daylight());
   result+=.05*(1.-max(0.,dot(N,normalize(sight))));
   result*=.709+.291*smoothstep(.024,.062,point.y);
   return vec4f(result,u.fade);
 }`
 };
 
-export function bindBags({renderer:r,kit:k,back}){
-  r.use(back.material,backdrop);r.use(k.plane.material,shadows);
-  r.use(k.deck.material,board);r.use(k.frame.material,board);
-  for(const bag of k.items)r.use(bag.material,cloth)
+// The board model is local to the court. Move its samples into the
+// sun's first tile, reversing Y exactly once for the WebGPU viewport.
+const daylight=`
+@group(0) @binding(1) var campusDepth:texture_depth_2d;
+@group(0) @binding(2) var shadowFilter:sampler_comparison;
+fn daylight()->f32{
+  let p=u.courtVP*vec4f(point+vec3f(0.,.023,0.),1.);
+  let q=p.xyz*vec3f(.5,-.5,.5)+.5;
+  let tile=u.courtTile;
+  let pixel=tile.xy+clamp(q.xy*tile.z,vec2f(1.),vec2f(tile.z-1.));
+  let sample=textureSampleCompareLevel(campusDepth,shadowFilter,pixel/vec2f(textureDimensions(campusDepth)),q.z-.00031);
+  return mix(sample,1.,smoothstep(.446,.494,max(abs(q.x-.5),abs(q.y-.5))));
+}`;
+
+export function bindBags({renderer:r,kit:k,back,game},world){
+  r.use(back.material,backdrop);
+  const u=game.light.u;
+  const court=u.cascadeVP&&u.cascadeTile&&world?{
+    courtVP:{value:u.cascadeVP.value[0].clone().multiply(world)},
+    courtTile:u.cascadeTile.value[0]
+  }:null;
+  function bind(material,spec){
+    if(!court){
+      // Isolated activities without a campus (e.g. the materials test).
+      r.use(material,{...spec,fragment:spec.fragment+'\nfn daylight()->f32{return 1.;}'});
+      return
+    }
+    material.uniforms.courtVP=court.courtVP;
+    material.uniforms.courtTile={value:court.courtTile};
+    r.use(material,{...spec,shadow:()=>game.native.maps,
+      uniforms:spec.uniforms+' courtVP:mat4x4f courtTile:vec3f',
+      fragment:spec.fragment+daylight})
+  }
+  bind(k.plane.material,shadows);
+  bind(k.deck.material,board);bind(k.frame.material,board);
+  for(const bag of k.items)bind(bag.material,cloth)
 }

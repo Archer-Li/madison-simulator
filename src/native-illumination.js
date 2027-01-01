@@ -112,6 +112,8 @@ export function illumination(d,game){
     usage:GPUTextureUsage.TEXTURE_BINDING|(format==='depth24plus'?GPUTextureUsage.RENDER_ATTACHMENT:GPUTextureUsage.COPY_DST)});
   const {count,side}=game.lampAtlas;
   const local=tex(count*side,side*6,'depth24plus'),maps=local.createView();
+  // Lamp casters share the depth pipelines. They do not need wind data.
+  const lampMask=d.createTexture({size:[count*side,side*6],format:'r8unorm',usage:GPUTextureUsage.RENDER_ATTACHMENT});
   const {width,height}=u.skyField.value.image,sky=tex(width,height),flux=tex(41,123);
   // NightLights creates the CPU map lazily at first dusk. Reserve its
   // exact dimensions up front to keep the receiver bind group stable.
@@ -144,5 +146,5 @@ export function illumination(d,game){
     }
     d.queue.writeBuffer(buffer,0,data)
   }
-  return {maps,inputs,update,destroy(){for(const r of [local,sky,flux,pools,buffer])r.destroy()}}
+  return {maps,dummy:lampMask.createView(),inputs,update,destroy(){for(const r of [lampMask,local,sky,flux,pools,buffer])r.destroy()}}
 }

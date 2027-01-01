@@ -29,6 +29,7 @@ export const backdrop=`
 export const shadowWGSL=`
 @group(2) @binding(0) var depths:texture_depth_2d;
 @group(2) @binding(1) var pcf:sampler_comparison;
+@group(2) @binding(10) var foliageCasters:texture_2d<f32>;
 fn sliceShadow(k:u32,p:vec3f,n:vec3f)->f32{
   let tile=frame.tiles[k];
   let facing=dot(n,frame.dir.xyz);
@@ -44,6 +45,34 @@ fn sliceShadow(k:u32,p:vec3f,n:vec3f)->f32{
   let guard=dot(abs(gradient),vec2f(1.));
   if(frame.lawnInfo.w<.5||(k>=2u&&frame.lawnInfo.w<1.5)||frame.counts.w==3.){
     return textureSampleCompareLevel(depths,pcf,px/size,q.z-dz*(.13+.92*guard));
+  }
+  // Only widen the two near cascades when the receiver is genuinely
+  // separated from the blocker. Keep the existing contact kernel and
+  // its plane bias on coplanar geometry, even below a tree.
+  if(k<2u){
+    let at=vec2i(px);
+    let z=textureLoad(depths,at,0);
+    let gap=(q.z-z)*(299.+tile.w*tile.z);
+    if(gap>.16 && z<1.){
+      let radius=min(3.8,.00465*(gap-.106)/tile.w);
+      let leaf=textureLoad(foliageCasters,at,0).r*smoothstep(.91,4.,gap);
+      if(radius>.22||leaf>0.){
+        let phase=dot(p.xz,vec2f(.67,.39))+frame.eyeTime.w*1.51;
+        let gust=vec2f(sin(phase)+.54*cos(frame.eyeTime.w*1.89+p.z*1.17),.51*sin(phase*1.61));
+        let sway=gust*(.0476*leaf*min(frame.wind.z,1.))/tile.w;
+        let spread=.65+radius*.78;
+        let ring=array<vec2f,8>(vec2f(.813,.309),vec2f(-.813,-.309),vec2f(.309,-.813),vec2f(-.309,.813),
+          vec2f(-.571,1.388),vec2f(.571,-1.388),vec2f(1.388,.571),vec2f(-1.388,-.571));
+        var soft=0.;
+        let taps=select(4,8,frame.lawnInfo.w>1.5);
+        for(var i=0;i<taps;i++){
+          let tap=ring[i]*spread+sway;
+          let samplePx=clamp(px+tap,tile.xy+.5,tile.xy+tile.z-.5);
+          soft+=textureSampleCompareLevel(depths,pcf,samplePx/size,q.z-dz*(.105+.94*guard-dot(gradient,samplePx-px)));
+        }
+        return soft/f32(taps);
+      }
+    }
   }
   // Collapse the quadratic 3 x 3 PCF kernel onto four bilinear taps.
   // Bias each tap on the receiver plane, including at cascade seams.
@@ -142,7 +171,14 @@ struct CutVary {
   let world=obj.model*mat4x4f(x,y,z,t)*vec4f(p,1.);
   return CutVary(project(world.xyz),tex.xy,tex.z);
 }
-@fragment fn cut(i:CutVary){if(!castsShadow(i.uv,i.tile)){discard;}}
+// The depth test makes this byte describe the winning surface. Clear it
+// alongside depth in each scissored tile, including reused atlas regions.
+@fragment fn solidCaster()->@location(0) f32{return 0.;}
+@fragment fn cut(i:CutVary)->@location(0) f32{
+  if(!castsShadow(i.uv,i.tile)){discard;}
+  let k=i32(obj.params.x);
+  return select(0.,1.,k==3||k==4||k==20||k==21);
+}
 @group(1) @binding(11) var lawnGrid:texture_2d<f32>;
 fn grassWorld(v:Vertex,base:vec3f)->vec3f{
   let tile=v.coat.w;

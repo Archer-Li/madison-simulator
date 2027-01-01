@@ -1,4 +1,5 @@
 import {writeTraffic} from './native-traffic.js';
+import {writeWaterfront,waterfrontPass} from './native-waterfront.js';
 import {NativeRays} from './native-rays.js';
 import {RayBudget} from './ray-budget.js';
 import {packLawn} from './native-lawn.js';
@@ -121,7 +122,10 @@ class NativeRenderer{
     if(this.atlas?.width!==width||this.atlas?.height!==height){
       this.atlas?.destroy();
       this.atlas=d.createTexture({size:[width,height],format:'depth24plus',usage:textureUsage()});
-      this.maps=this.atlas.createView();this.receiver=p.receivers(this.maps);g.light.last=null
+      this.casters?.destroy();
+      this.casters=d.createTexture({size:[width,height],format:'r8unorm',usage:textureUsage()});
+      this.casterView=this.casters.createView();
+      this.maps=this.atlas.createView();this.receiver=p.receivers(this.maps,this.casterView);g.light.last=null
     }
     p.sky.update();
     const c=this.optics.clusters;
@@ -184,7 +188,8 @@ class NativeRenderer{
       if(info.skip&&!shadow)continue;
       const cut=shadow&&info.kind!==0;
       const mesh=cache.mesh(g,shadow,cut);
-      const next=receiver??(shadow?(cut?(mesh.vertex?p.leaves:p.cutLean):mesh.vertex?p.shadow:p.lean):info.transparent?p.transparent:a.jointIds?p.opaque:p.specialized[info.kind]??p.opaque);
+      const waterside=info.waterfront?waterfrontPass(p.waterfront,info):null;
+      const next=receiver??waterside??(shadow?(cut?(mesh.vertex?p.leaves:p.cutLean):mesh.vertex?p.shadow:p.lean):info.transparent?p.transparent:a.jointIds?p.opaque:p.specialized[info.kind]??p.opaque);
       if(next!==pipeline){
         pipeline=next;pass.setPipeline(next);last=null;
         if(!shadow)pass.setBindGroup(2,this.receiver)
@@ -204,6 +209,7 @@ class NativeRenderer{
           data[k+29]=1+this.bones;
           for(const bone of rig)bone.toArray(this.skin,16*this.bones++)
         }
+        if(info.waterfront)writeWaterfront(this,info.kind,m.uniforms,data,k);
         const group=p.surface.forMaterial(m);
         if(last!==group){pass.setBindGroup(1,group);last=group}
       }
@@ -250,7 +256,9 @@ class NativeRenderer{
     if(shadow){
       const {x,y,z:w}=this.target.viewport;
       if(!this.shadowPass)this.shadowPasses++;
-      const pass=this.shadowPass??=encoder.beginRenderPass({label:'Shadow atlas',colorAttachments:[],
+      const pass=this.shadowPass??=encoder.beginRenderPass({label:'Shadow atlas',
+        colorAttachments:[{view:this.target===g.light.target?this.casterView:p.fields.dummy,
+          loadOp:'load',storeOp:this.target===g.light.target?'store':'discard'}],
         timestampWrites:this.timer?.pass(this.target===g.light.target?'sun':'lamp'),
         depthStencilAttachment:{view:this.target===g.light.target?this.maps:p.fields.maps,depthLoadOp:'load',depthStoreOp:'store'}});
       pass.setViewport(x,y,w,w,0,1);pass.setScissorRect(x,y,w,w);

@@ -1,4 +1,5 @@
 import {trafficWGSL} from './native-traffic.js';
+import {waterfrontKind} from './native-waterfront.js';
 import {armoryWGSL} from './armory-light.js';
 import {pondWGSL} from './native-pond.js';
 import {terraceWGSL} from './terrace-field.js';
@@ -36,8 +37,9 @@ export function rayReceiverMaterial(m){
 // alongside the per-draw transform, including the current streaming fade.
 export function classify(material,geometry,object){
   const u=material.uniforms||{},a=geometry.attributes;
-  if(material.colorWrite===false||a.emitter||a.leafOrigin||a.rainSeed||u.bodies||a.flow||a.trail||
-     object.name==='Dinghy ripple and contact shade'||
+  const waterfront=waterfrontKind(material,a,object);
+  if(waterfront)return {kind:waterfront,waterfront:true,transparent:material.transparent};
+  if(material.colorWrite===false||a.emitter||a.leafOrigin||a.rainSeed||u.bodies||
      object.name==='Rain streaks'||(!material.depthWrite&&material.side===1&&u.skyDome&&!a.tint))return {skip:true};
   const kind=(material.userData?.raySurface==='enamel'||material.userData?.terraceEnamel)?24:u.notices?25:object.name==='Hearths'?11:
     material.userData?.fieldWire?30:
@@ -1057,6 +1059,21 @@ fn surface(i:Vary,front:bool)->vec4f {
   }else if(k==25){
     // This marine family includes sailcloth, bright stripes and gelcoat.
     if(color.r>1.&&color.g>.98&&color.b>.93){color*=.832;}
+    if(id== -10){color*=textureSample(detailSheet,clamped,uv).rgb;}
+    if(id== -4||id== -16){
+      // The lower right quadrant of the shared pier atlas holds the UW stencil.
+      if(id== -16){
+        var x=(uv.x-.235)*1.64;
+        let y=uv.y-3.88;
+        if(front==(y<0.)){x=1.-x;}
+        if(x>=0.&&x<=1.&&abs(y)<1.){
+          let ink=textureSample(detailSheet,clamped,vec2f(.507+.486*x,.007+.486*fract(y))).rgb;
+          color*=mix(vec3f(1.),ink,select(.861,.317,y<0.));
+        }
+      }
+      let seam=1.-smoothstep(0.,.024+min(fwidth(uv.y)*.7,.237),abs(fract(uv.y+.5)-.5));
+      color*=.931+.128*paletteAt(31,uv*vec2f(2.1,1.26)).r-.173*seam;
+    }
     if(id== -4||id== -16||id== -3){
       let peak=max(color.r,max(color.g,color.b));
       color*=min(1.,.931/max(.001,peak));

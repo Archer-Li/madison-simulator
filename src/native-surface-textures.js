@@ -153,6 +153,9 @@ export async function createSurface(device,game,pond={view:null}){
       cache.set(field,result);
       return result
     }
+    // Local and visiting sailboats share one pigment atlas and cloth texture.
+    if(u?.sailPrint?.value)return cache.get(u.sailPrint.value)??bind(u.sailPrint.value,null,u.swatch?.value);
+    if(u?.notices?.value)return cache.get(u.notices.value)??bind(u.notices.value);
     const chart=(u?.baked??u?.illumination)?.value;
     if(chart&&u.chartScale)return cache.get(chart)??bind(chart,u);
     const map=u?.groundMap??u?.tufts??u?.crowns??u?.trees??u?.woods??u?.wardrobe??u?.letterMask??u?.signs??u?.board??u?.plates??u?.map;

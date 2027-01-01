@@ -1,3 +1,4 @@
+import {createWaterfront} from './native-waterfront.js';
 import {gardenMirror} from './native-pond.js';
 import {createLakePass} from './native-water.js';
 import {detailsWGSL,createDetails} from './native-details.js';
@@ -24,7 +25,7 @@ export async function pipelines(d,game,format){
     {binding:4,visibility:F,texture:{sampleType:'depth'}},
     {binding:5,visibility:F,texture:{}},{binding:6,visibility:F,texture:{}},
     {binding:7,visibility:F,sampler:{}},{binding:8,visibility:F,buffer:{}},
-    {binding:9,visibility:F,texture:{}}
+    {binding:9,visibility:F,texture:{}},{binding:10,visibility:F,texture:{}}
   ]});
   const fields=illumination(d,game);
   const sky=createSky(d,game),surface=await createSurface(d,game,gardenMirror(d));
@@ -45,7 +46,7 @@ export async function pipelines(d,game,format){
           {shaderLocation:1,offset:12,format:'float16x4'}]},vertexBuffers[1]]:
         label==='Position casters'?[{arrayStride:12,attributes:[vertexBuffers[0].attributes[0]]},vertexBuffers[1]]:vertexBuffers},
       depthStencil:{format:'depth24plus',depthWriteEnabled:write,depthCompare:compare},
-      fragment:fragment?{module,entryPoint:fragment,constants,targets:depthOnly?[]:[{format:'rgba16float',blend}]}:undefined})
+      fragment:{module,entryPoint:fragment||'solidCaster',constants,targets:depthOnly?[{format:'r8unorm'}]:[{format:'rgba16float',blend}]}})
   }
   const main=make(surface.layout,lighting);
   const specialized={};
@@ -54,7 +55,7 @@ export async function pipelines(d,game,format){
   const hot=[0,1,2,3,4,5,12,25,28].map(async surfaceKind=>{
     specialized[surfaceKind]=await pipeline('Surface '+surfaceKind,main,'vertex','fragment','less-equal',true,undefined,{surfaceKind})
   });
-  const [opaque,transparent,clear,shadow,lean,leaves,cutLean,skyPass,post,weather,spray,details,lake,classify]=await Promise.all([
+  const [opaque,transparent,clear,shadow,lean,leaves,cutLean,skyPass,post,weather,spray,details,lake,waterfront,classify]=await Promise.all([
     pipeline('Campus',main,'vertex','fragment'),
     pipeline('Glass',main,'vertex','fragment','less-equal',false,alpha),
     pipeline('Clear cascade',make(),'triangle',null,'always'),
@@ -66,7 +67,7 @@ export async function pipelines(d,game,format){
       depthStencil:{format:'depth24plus',depthWriteEnabled:false,depthCompare:'less-equal'},
       fragment:{module:skyModule,entryPoint:'atmosphere',targets:[{format:'rgba16float'}]}}),
     createPost(d,format),createWeather(d,'rgba16float'),createSpray(d),createDetails(d,game,surface,layout,lighting,module),
-    createLakePass(d,layout,lighting,sky),
+    createLakePass(d,layout,lighting,sky),createWaterfront(d,main,alpha),
     d.createComputePipelineAsync({layout:'auto',compute:{
       module:d.createShaderModule({code:clusterWGSL}),entryPoint:'classify'}}),...hot
   ]);
@@ -84,11 +85,11 @@ export async function pipelines(d,game,format){
     const pass=encoder.beginComputePass({label:'Cluster lists',timestampWrites:timer?.pass('cluster')});
     pass.setPipeline(classify);pass.setBindGroup(0,masks);pass.dispatchWorkgroups(16*12*12*6/64);pass.end()
   }
-  function receivers(atlas){
+  function receivers(atlas,casters){
     return d.createBindGroup({layout:lighting,
-      entries:[atlas,sampler,{buffer:lights},{buffer:bins},...fields.inputs].map((resource,binding)=>({binding,resource}))})
+      entries:[atlas,sampler,{buffer:lights},{buffer:bins},...fields.inputs,casters].map((resource,binding)=>({binding,resource}))})
   }
   const rayReceiver=()=>pipeline('Ray receivers',main,'rayReceiverVertex','rayReceiver');
-  return {layout,fields,lake,details,rayReceiver,specialized,opaque,transparent,clear,shadow,lean,leaves,cutLean,skyPass,sky,surface,post,weather,spray,cluster,receivers,
+  return {layout,fields,waterfront,lake,details,rayReceiver,specialized,opaque,transparent,clear,shadow,lean,leaves,cutLean,skyPass,sky,surface,post,weather,spray,cluster,receivers,
     destroy(){for(const r of [lake,details,fields,lights,bins,view,sky,surface,post,weather,spray])r.destroy()}}
 }

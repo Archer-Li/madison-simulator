@@ -62,7 +62,7 @@ export class BagsView{
     this.plate=new T.FramebufferTexture();
     this.back=backdrop(this.plate);
     this.scene.add(this.back);
-    if(game.native)bindBags(this);
+    if(game.native)bindBags(this,world);
     // Never photograph the walk-up display under a live throw.
     game.bagsCourt?.suspend(true)
   }

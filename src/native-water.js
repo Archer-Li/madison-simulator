@@ -255,7 +255,7 @@ export function reflect(r,scene,cam,g,color,depth,label='reflection'){
     }
     const range=geo.drawRange,total=geo.index?.count??a.position.count;
     function add(m,start=0,length=total){
-      if(!m?.visible||m.transparent||m.uniforms?.tufts)return;
+      if(!m?.visible||m.colorWrite===false||m.transparent||m.uniforms?.tufts)return;
       const first=Math.max(range.start,start),count=Math.min(range.start+range.count,start+length,total)-first;
       if(count>=3)items.push({o,g:geo,m,first,count,instances})
     }
