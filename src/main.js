@@ -286,6 +286,7 @@ function mode(to){
   if(game?.interior&&to!=='walk'){
     if(view==='game')toast('Step outside first',2100,'DoorOpen');return
   }
+  game?.ensureVehicle?.(to);
   if(view==='title'&&initialGame==='bags')$('#origin').textContent=to==='walk'?'Alumni Park':origin.name;
   if(view==='title'&&initialTrip)$('#origin').textContent=to===initialTrip.mode?initialTrip.name:origin.name;
   const prev=state.mode,wheeled=isWheeled(to),riding=to==='moto'&&player&&active();
@@ -717,6 +718,10 @@ async function enter(site,i=-1,peer,others){
   try{
     await frame();
     if(sunlightUpdate)await sunlightUpdate;
+    if(game?.ensureVisitors){
+      const visitors=await game.ensureVisitors();
+      if(!visitors)return false;
+    }
     arrived=await indoors.enter(site,i,peer,others,()=>{
       game.apply();
       loading.style.setProperty('--progress',.82);
@@ -862,6 +867,10 @@ async function playLocal(id){
   loading.querySelector('strong').textContent=activityList.find(item=>item.id===id)?.name||'Campus game';
   loading.hidden=false;
   try{
+    if(id==='badminton'&&game?.ensureVisitors){
+      const loaded=await game.ensureVisitors();
+      if(!loaded)throw Error('Could not load players');
+    }
     const session=await registry.open(id,{game,audio,mute:()=>dispatch('sound'),
       reduce:()=>settings.reduce,leave:()=>screen('game')});
     if(!session)return;
@@ -1546,15 +1555,19 @@ async function save(){
   if(view!=='photo'||save.busy)return;
   save.busy=true;
   try{
-    if(game.rays.enabled)await Promise.all([game.rays.ready(),game.native?.optics.rays.prepare()]);
-    if(game.ensureFullDetails){
-      const fullReady=await game.ensureFullDetails();
-      if(!fullReady){
-        toast('Full-resolution textures are still loading. Try saving again.',2800,'Camera');
-        return
-      }
-    }
+    // A photo needs both final materials and dressed visitors. Keep the
+    // requests concurrent so a slow retry doesn't hold up the other loads.
+    const [visitors,fullReady]=await Promise.all([
+      game.ensureVisitors?game.ensureVisitors():true,
+      game.ensureFullDetails?game.ensureFullDetails():true,
+      ...(game.rays.enabled?[game.rays.ready(),game.native?.optics.rays.prepare()]:[])
+    ]);
     if(view!=='photo')return;
+    if(!visitors||!fullReady){
+      toast(!visitors?'Visitors are still loading. Try saving again.':
+        'Full-resolution textures are still loading. Try saving again.',2800,'Camera');
+      return
+    }
     const line=game.fishing.line;
     const subject=game.fishing.photoCatch&&line.phase==='landed'?
       line.fish.species.name+'-'+line.fish.mm+'mm':area;
@@ -1741,7 +1754,7 @@ function dispatch(what){
     case 'save':save();break;
     case 'bell':
       if(state.mode==='car')audio.horn();
-      else if(state.mode==='moto')game.moto.horn();
+      else if(state.mode==='moto'){game.ensureVehicle?.('moto');game.moto?.horn()}
       else if(state.mode==='hotdog')honkHotdog();
       else audio.ring();
       break;

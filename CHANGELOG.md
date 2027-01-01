@@ -8,11 +8,12 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ## [Unreleased]
 
 ### Performance
-- Progressive detail texture upgrade on desktop WebGL 2 (Auto / Balanced / Low): load compact relief and close-up atlases (~4.2 MB, 4× fewer RGBA pixels) for first-frame startup, then upgrade seamlessly to full-resolution detail atlases in the background after arrival.
 - Frame-budgeted incremental WebGL shader warmup (`src/shader-warmup.js`): compile 1–2 probes per slice with adaptive backoff, pause during active movement/turning, and yield between probe-building stages to eliminate main-thread CPU spikes.
+- Outdoor starts can show the campus while player models and unused vehicles finish loading. Indoor visits, badminton and photo exports wait for the models they need (#504).
 - Load five games near their venues or on launch, keeping them out of the initial Pages download (#339).
 - On GitHub Pages, load interiors and motorcycle models when needed and keep recent versions available for open tabs (#339).
 - Move campus geometry, street lookups, vegetation, lighting and WebGPU mesh preparation into browser-side Rust/WebAssembly with a JavaScript fallback (#438, #439).
+- On desktop WebGL 2, Auto, Balanced and Performance can show smaller surface maps while full detail loads. High starts at full detail, and photo exports wait for the full maps (#506).
 - Pack the same Lake Mendota depth readings into a smaller download for the browser and offline game (#339, #494).
 
 ### Added

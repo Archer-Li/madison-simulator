@@ -147,13 +147,15 @@ export class Runtime{
     const threaded=typeof Worker!=='undefined'&&ram>=3&&params.get('stream')!=='sync';
     // While the texture worker is decoding, the main thread can already
     // build the campus. No material is drawn until both are complete.
-    // On desktop WebGL 2 (Auto / Balanced / Low — keeping explicit High at full
-    // resolution from frame 0), load compact relief/closeup detail sheets (~4.2 MB,
-    // 4x fewer RGBA pixels) for fast first-frame startup, then seamlessly upgrade
-    // to full-resolution detail sheets in the background after arrival. If compact
-    // detail assets fail, fall back directly to full-resolution detail sheets.
-    const saveData=!!navigator.connection?.saveData;
-    const progressiveDetails=!this.native&&!phone&&!compact&&!saveData&&!inside&&this.q<2&&this.settings.quality!=='2';
+    // Start fetching the 5.4 MB visitor library immediately in the background,
+    // attaching error handling right away so an early failure cannot reject
+    // unhandled while geometry builds. Only block first-frame startup indoors.
+    this._visitorsPromise=null;
+    const visitorsPromise=this.ensureVisitors();
+    // The compact pass adds a second download. Keep touch, Data Saver and
+    // explicit High on the original path, as well as native and indoor starts.
+    const progressiveDetails=!this.native&&!phone&&!compact&&!inside&&this.q<2&&
+      this.settings.quality!=='2'&&!navigator.connection?.saveData;
     const geometry=Promise.all([readCampus(),unpack(afternoon?'afternoon':'light')])
       .then(([world,bounce])=>this.build(world,bounce,afternoon,threaded,inside));
     const [,palette,initialDetails,visitors,crowns,outside]=await Promise.all([
@@ -163,7 +165,8 @@ export class Runtime{
             .then(details=>({details,isCompact:true}))
             .catch(()=>loadDetails(false,this.textureWorker).then(details=>({details,isCompact:false})))
         : Promise.resolve(null),
-      loadVisitors(compact),getImage(afternoon?'treeline-late':'treeline',compact),
+      inside?visitorsPromise:Promise.resolve(null),
+      getImage(afternoon?'treeline-late':'treeline',compact),
       inside?null:this.outdoorAssets()
     ]);
     const {light}=this;
@@ -176,7 +179,9 @@ export class Runtime{
       this._fullDetailsPromise=null;
       this._detailTimer=0
     }
-    light.visitors=visitors;
+    if(visitors)light.visitors=visitors;
+    else if(this._visitorsLoaded)light.visitors=this._visitorsLoaded;
+    this.visitorsReady=this.ensureVisitors();
     light.crowns=loadCrowns(light,crowns);
     if(this.outlook)light.setScene(this.outlook);
     if(outside)await this.finishOutside(outside);
@@ -184,6 +189,29 @@ export class Runtime{
     if(this.world.summerPiers!==!!this.settings.summerPiers)this.setPiers(this.settings.summerPiers);
     this.ready=true;
     return this
+  }
+  ensureVisitors(){
+    if(this.light?.visitors)return Promise.resolve(this.light.visitors);
+    if(this._visitorsLoaded){
+      if(this.light)this.light.visitors=this._visitorsLoaded;
+      return Promise.resolve(this._visitorsLoaded);
+    }
+    if(this._visitorsPromise)return this._visitorsPromise;
+    const p=this._visitorsPromise=loadVisitors(!!this.compact).then(loaded=>{
+      if(this.cancelled||!loaded)return null;
+      this._visitorsLoaded=loaded;
+      if(this.light){
+        this.light.visitors=loaded;
+        this.life?.people?.upgradeVisitors?.();
+        this.force=true;
+      }
+      return loaded;
+    }).catch(err=>{
+      if(this._visitorsPromise===p)this._visitorsPromise=null;
+      console.warn('Deferred visitors load failed',err);
+      return null;
+    });
+    return p
   }
   async build(world,bounce,afternoon,threaded,inside){
     this.world=world;this.audio.world=world;world.texturedShore=true;
@@ -227,7 +255,7 @@ export class Runtime{
     this.player=new Player(world,this.state,this.audio,this.toast);
     this.player.ride.around=()=>{
       const {cars,people}=this.life.around();
-      return {people,cars:[...cars,truck(this.hotdog.pose)],friends:this.friends?.around()}
+      return {people,cars:this.hotdog?[...cars,truck(this.hotdog.pose)]:cars,friends:this.friends?.around()}
     };
     this.drone=new Drone(world,this.player);
     this.droneCatch=new DroneCatch(this.scene,light);
@@ -243,18 +271,47 @@ export class Runtime{
     this.signs=new Wayfinding(this.scene,world,light);
     this.roads=new Roadside(this.scene,world,light);
     this.bridge=new ParkBridge(this.scene,world,light);
-    if(!inside)await this.vehicles()
+    if(!inside)this.ensureVehicle(this.state.mode)
+  }
+  ensureVehicle(kind){
+    const {light}=this;
+    if(!light)return;
+    if(kind==='bike'&&!this.bike)this.bike=new Bicycle(light);
+    else if(kind==='recumbent'&&!this.recumbent)this.recumbent=new Recumbent(light);
+    else if(kind==='moto'&&!this.moto){this.moto=new MotorcycleSeat(light,this.audio);this.moto.game=this}
+    else if(kind==='kayak'&&!this.kayak){this.kayak=new Kayak(light);this.optics.reflections.boat=this.kayak}
+    else if(kind==='hotdog'&&!this.hotdog)this.hotdog=new HotdogVehicle(this.scene,this.world,light);
   }
   async vehicles(){
-    const {light}=this;
-    await breathe();
-    this.bike=new Bicycle(light);
-    await breathe();
-    this.recumbent=new Recumbent(light);
-    this.moto=new MotorcycleSeat(light,this.audio);this.moto.game=this;
-    this.kayak=new Kayak(light);
-    this.hotdog=new HotdogVehicle(this.scene,this.world,light);
-    this.optics.reflections.boat=this.kayak
+    for(const kind of ['bike','recumbent','moto','kayak','hotdog']){
+      if(this.cancelled)return;
+      if(!this[kind]){
+        await breathe();
+        if(this.cancelled)return;
+        this.ensureVehicle(kind);
+      }
+    }
+  }
+  schedulePostArrival(){
+    if(this._postArrivalScheduled||this.cancelled)return;
+    this._postArrivalScheduled=true;
+    const idle=(fn,delay=120)=>{
+      if(typeof requestIdleCallback==='function')requestIdleCallback(()=>fn(),{timeout:delay+400});
+      else setTimeout(fn,delay);
+    };
+    // Stagger remaining non-spawn vehicle builds one per idle slice after frame 0,
+    // then run WebGL shader warmup once deferred vehicles and visitors are ready
+    // so warmup never skips vehicle or visitor shaders.
+    idle(()=>{
+      if(this.cancelled)return;
+      const done=Promise.all([this.vehicles(),this.ensureVisitors()]);
+      if(!this.native){
+        done.then(()=>{
+          if(this.cancelled||!this.outdoors)return;
+          setTimeout(()=>{if(!this.cancelled&&this.outdoors)warmupShaders(this)},900)
+        })
+      }
+    },120);
   }
   prepareLake(predict=false){
     if(this.cancelled||!this.threaded||this.districts)return;
@@ -276,15 +333,14 @@ export class Runtime{
     this.lakeData=null;
     this.wildlife??=new Wildlife(scene,world,light);
     this.bucky??=new Bucky(scene,world,light);
-    if(!this.kayak)await this.vehicles();
+    this.ensureVehicle(this.state.mode);
     this.leaves=new Drift(scene,world,light);
     this.landscape=new Landscape(scene,world,light);
     this.woodland=new Woodland(scene,world,light,florets);
     await breathe();
     if(!this.native)await prepareFacades(light,world,this.camera);
     this.stream=new WorldStream(scene,world,light,this.q,this.districts);
-    this.outdoors=true;
-    if(!this.native)warmupShaders(this)
+    this.outdoors=true
   }
   async prepareOutside(){
     if(this.outdoors)return;
@@ -349,6 +405,7 @@ export class Runtime{
     this.scale=1;this.average=0;this.frame=0;
     const q=this.quality();
     if(q!==this.q){
+      if(q===2&&this._needsFullDetails)this.ensureFullDetails();
       this.stream?.setQuality(q);
       this.rays.invalidate();
       this.light.setQuality(q);this.q=q;this.force=true
@@ -358,10 +415,11 @@ export class Runtime{
     this.droneCatch.stop();
     this.fishing?.stow();
     this.apply();this.player.relocate(p);this.optics.temporal.reset();this.optics.rays.reset();
-    this.bike.raising=this.state.mode==='bike'?1:0;
-    this.moto.raising=this.state.mode==='moto'?1:0;
-    this.recumbent.raising=this.state.mode==='recumbent'?1:0;
-    this.kayak.raising=this.state.mode==='kayak'?1:0;
+    this.ensureVehicle(this.state.mode);
+    if(this.bike)this.bike.raising=this.state.mode==='bike'?1:0;
+    if(this.moto)this.moto.raising=this.state.mode==='moto'?1:0;
+    if(this.recumbent)this.recumbent.raising=this.state.mode==='recumbent'?1:0;
+    if(this.kayak)this.kayak.raising=this.state.mode==='kayak'?1:0;
     this.handling=0
   }
   place(p){
@@ -369,9 +427,13 @@ export class Runtime{
     this.render(0,{force:true})
   }
   ensureFullDetails(loader=loadDetails){
-    if(!this._needsFullDetails||this.cancelled)return Promise.resolve(true);
+    if(this.cancelled||!this._needsFullDetails)return Promise.resolve(!this.cancelled);
     if(this._fullDetailsPromise)return this._fullDetailsPromise;
     if(this._detailTimer){clearTimeout(this._detailTimer);this._detailTimer=0}
+    if(this._detailOnlineListener){
+      removeEventListener('online',this._detailOnlineListener);
+      this._detailOnlineListener=null
+    }
     const p=this._fullDetailsPromise=Promise.resolve()
       .then(()=>loader(false,this.textureWorker))
       .then(details=>{
@@ -380,10 +442,10 @@ export class Runtime{
           details?.closeTex?.dispose?.();
           return false
         }
+        this.light.surfaces(details);
         this._needsFullDetails=false;
         this._detailRetries=0;
         this._fullDetailsPromise=null;
-        this.light.surfaces(details);
         this.force=true;
         return true
       })
@@ -427,6 +489,7 @@ export class Runtime{
     await this.stream.prime(this.state.x,this.state.z,this.camera,progress);
     this.render(0,{force:true,primed:true});
     this.frames?.submit();
+    this.schedulePostArrival();
     this.scheduleFullDetails()
   }
   // Without a choice, look the way friends already see this player.
@@ -599,22 +662,30 @@ export class Runtime{
     perf?.beginCpu('sim');
     // Sailing uses the world camera. Never draw an outgoing cockpit
     // overlay across the dinghy, even on an immediate B-key switch.
-    if(this.state.mode==='sail'||this.state.mode==='hotdog')this.kayak.raising=this.recumbent.raising=this.bike.raising=this.moto.raising=0;
+    this.ensureVehicle(this.state.mode);
+    if(this.state.mode==='sail'||this.state.mode==='hotdog'){
+      if(this.kayak)this.kayak.raising=0;
+      if(this.recumbent)this.recumbent.raising=0;
+      if(this.bike)this.bike.raising=0;
+      if(this.moto)this.moto.raising=0;
+    }
     for(const ride of [this.bike,this.recumbent,this.kayak,this.moto])ride?.wear(this.character);
     const hideCockpit=photo||flying||outside;
     // Seen from behind, the unseen cockpit still leaves its wake.
     const trailing=this.thirdPerson.active&&!photo&&!this.pilot.dancing;
     if(trailing)player.camera(this.eyes,this.settings.reduce);
-    const afloat=this.kayak.preparePose(trailing?this.eyes:camera,player,dt,hideCockpit&&!trailing,this.settings.reduce);
+    const afloat=this.kayak?this.kayak.preparePose(trailing?this.eyes:camera,player,dt,hideCockpit&&!trailing,this.settings.reduce):false;
     const showBoat=afloat&&!trailing;
-    this.optics.reflections.boat=trailing?null:this.kayak;
+    this.optics.reflections.boat=trailing?null:this.kayak||null;
     if(showBoat)this.fishing?.paddle(this.kayak);
-    this.weather.wake.update(this.kayak,this.time,this.settings.reduce);
+    if(this.kayak)this.weather.wake.update(this.kayak,this.time,this.settings.reduce);
     updateSailing(this,this.settings.reduce||photo);
     if(this.friends?.room)this.friends.frame(camera,dt,this.time,q,photo);
     perf?.endCpu('sim');
     perf?.beginCpu('raybvh');
-    this.rays.update(photo);
+    // Only defer the first scan. apply() resets frame on travel and settings
+    // changes. An existing worker still needs to invalidate or stop immediately.
+    if(photo||this.rays.worker||this.frame>10)this.rays.update(photo);
     this.optics.rayBudget.update(camera,dt,this.rays.active,this.settings.quality==='auto',this.software);
     perf?.endCpu('raybvh');
     // Center the sun map on the ground below, where its shadows land.
@@ -637,11 +708,11 @@ export class Runtime{
     else if(save&&q>0&&!this.software)this.optics.photograph(scene,camera,this.time);
     else this.optics.render(scene,camera,this.time,save&&!this.compact?2:q);
     perf?.beginPass('overlay');
-    this.bike.render(renderer,camera,player,dt,hideCockpit,this.settings.reduce);
-    this.recumbent.render(renderer,camera,player,dt,hideCockpit,this.settings.reduce);
-    const motoLayer=this.native&&(this.state.mode==='moto'||this.moto.raising>.001)&&!hideCockpit;
-    this.moto.render(motoLayer?renderer.cockpit(camera):renderer,camera,player,dt,hideCockpit,this.settings.reduce,photo);
-    if(showBoat)this.kayak.draw(renderer);
+    this.bike?.render(renderer,camera,player,dt,hideCockpit,this.settings.reduce);
+    this.recumbent?.render(renderer,camera,player,dt,hideCockpit,this.settings.reduce);
+    const motoLayer=this.native&&(this.state.mode==='moto'||(this.moto?.raising||0)>.001)&&!hideCockpit;
+    this.moto?.render(motoLayer?renderer.cockpit(camera):renderer,camera,player,dt,hideCockpit,this.settings.reduce,photo);
+    if(showBoat)this.kayak?.draw(renderer);
     if(fishing)this.fishing.draw(renderer);
     this.snack?.render(renderer,camera,dt,{photo,save,indoor:false,seated:!!player.chair,
       visible:!flying&&!outside&&this.state.mode==='walk'&&!this.fishing?.busy});
