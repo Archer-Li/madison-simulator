@@ -626,9 +626,11 @@ export class HotdogVehicle{
     this.doorAngle=mix(this.doorAngle,targetDoor,1-Math.exp(-dt*9));
     this.doorPivot.rotation.z=this.doorAngle;
 
-    // Performance optimization: only build & render cabin interior when riding
-    // inside the vehicle (1st-person) or when the gullwing door is swung open!
-    const showInterior=(inHotdog&&player.hotdogView==='first')||this.doorOpen||this.doorAngle>.04;
+    // Performance optimization: lazy-build & render cabin interior when riding
+    // inside (1st-person), when the gullwing door is open, or while occupied nearby
+    // so riders visible through the translucent windshield sit in real seats / hold the wheel.
+    const far=!inHotdog&&dist(s.x,s.z,this.pose.x,this.pose.z)>26;
+    const showInterior=(inHotdog&&player.hotdogView==='first')||this.doorOpen||this.doorAngle>.04||(!!this.occupiedBy&&!far);
     if(showInterior)this.ensureInterior();
     if(this.interior)this.interior.visible=showInterior;
 
@@ -640,16 +642,20 @@ export class HotdogVehicle{
 
     const localSeat=inHotdog?(player.hotdogSeat||0):-1;
     const firstPerson=inHotdog&&player.hotdogView==='first';
-    const far=!inHotdog&&dist(s.x,s.z,this.pose.x,this.pose.z)>26;
     const driverVisible=!!this.occupiedBy&&!(firstPerson&&localSeat===0);
     const driverChar=localSeat===0?this.localCharacter:(this.driverCharacter??defaultCharacter(0));
     this.riders[0].update(driverVisible,driverChar,this.time,this.steerAngle,far);
+    let remoteIdx=0;
     for(let i=1;i<this.riders.length;i++){
-      const hasRemote=i<=this.passengerIds.length;
       const isLocal=localSeat===i;
-      const vis=(hasRemote||isLocal)&&!(firstPerson&&isLocal);
-      const ch=isLocal?this.localCharacter:(this.passengerCharacters[i-1]??defaultCharacter(i));
-      this.riders[i].update(vis,ch,this.time,0,far);
+      if(isLocal){
+        this.riders[i].update(!firstPerson,this.localCharacter,this.time,0,far);
+      }else{
+        const hasRemote=remoteIdx<this.passengerIds.length;
+        const ch=hasRemote?(this.passengerCharacters[remoteIdx]??defaultCharacter(i)):defaultCharacter(i);
+        if(hasRemote)remoteIdx++;
+        this.riders[i].update(hasRemote,ch,this.time,0,far);
+      }
     }
 
     if(driving){

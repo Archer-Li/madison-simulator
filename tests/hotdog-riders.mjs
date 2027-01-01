@@ -51,7 +51,8 @@ assert.equal(hd.driverCharacter,'m06','driver character matches local wear()');
 assert.deepEqual(hd.passengerIds,['peer-2'],'remote passenger tracked');
 assert.deepEqual(hd.passengerCharacters,['f09'],'remote passenger character tracked');
 
-// 3. Remote driver + local passenger sync preserves remote driver character.
+// 3. Remote driver + local passenger sync preserves remote driver character and
+//    assigns multiple remote passengers without dropping passengerCharacters[0].
 player.hotdogSeat=1;
 player.hotdogView='first';
 const remoteDriver={
@@ -60,10 +61,28 @@ const remoteDriver={
   character:'m17',
   motion:{samples:[{mode:'hotdog',interior:0,x:526.74,z:301.53,y:5.42,yaw:145,character:'m17'}]},
 };
-hd.update(player,.05,false,[remoteDriver],null);
+const remotePassA={
+  id:'peer-3',
+  seat:2,
+  character:'f09',
+  motion:{samples:[{mode:'hotdog',interior:0,x:526.74,z:301.53,y:5.42,yaw:145,character:'f09'}]},
+};
+const remotePassB={
+  id:'peer-4',
+  seat:3,
+  character:'m06',
+  motion:{samples:[{mode:'hotdog',interior:0,x:526.74,z:301.53,y:5.42,yaw:145,character:'m06'}]},
+};
+hd.update(player,.05,false,[remoteDriver,remotePassA,remotePassB],null);
 assert.equal(hd.occupiedBy,'peer-1','remote peer is driver');
 assert.equal(hd.driverCharacter,'m17','remote driver character synced from peer');
+assert.equal(hd.riders[0].visible,true,'remote driver visible from passenger seat');
+assert.equal(hd.riders[1].visible,false,'local passenger hidden in first-person view');
+assert.equal(hd.riders[2].visible,true,'first remote passenger occupies seat 2');
+assert.equal(hd.riders[3].visible,true,'second remote passenger occupies seat 3');
+assert.equal(hd.riders[4].visible,false,'unused seat 4 stays hidden');
 
-// 4. Clean disposal does not throw.
+// 4. Clean disposal does not throw and resets visible state.
 hd.dispose();
+assert.equal(hd.riders.every(r=>r.visible===false),true,'dispose resets visible flag');
 console.log('hotdog-riders ok');

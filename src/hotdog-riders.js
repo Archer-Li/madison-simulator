@@ -8,10 +8,10 @@ import {characterStyle,defaultCharacter,isCharacter} from './characters.js';
 
 const M=T.Matrix4,V=T.Vector3;
 const basis=new M(),body=new M(),head=new M(),frame=new M(),euler=new T.Euler();
-const up=new V(0,1,0),x=new V(),y=new V(),z=new V();
+const x=new V(),y=new V(),z=new V();
 const hip=new V(),ankle=new V(),knee=new V(),pole=new V();
 const shoulder=new V(),elbow=new V(),wrist=new V(),grasp=new V();
-const d=new V(),h=new V(),knuckles=new V(),tip=new V(),sideways=new V(-1,0,0),facing=new V(0,0,-1);
+const d=new V(),h=new V(),knuckles=new V(),sideways=new V(-1,0,0);
 const chair=new V(),position=new V();
 
 // Steering wheel geometry constants matching HotdogVehicle.ensureInterior().
@@ -46,6 +46,7 @@ export class HotdogRider{
     this.characterId=null;
     this.visitor=null;
     this.mesh=null;
+    this.visible=false;
   }
   ensure(characterId){
     const id=isCharacter(characterId)?characterId:defaultCharacter(this.isDriver?0:1);
@@ -66,19 +67,22 @@ export class HotdogRider{
     visitor.shader.uniforms.grasp.value.set(this.isDriver?.96:.28,this.isDriver?.96:.28);
     this.mesh=new T.Mesh(asset.geometry,visitor.shader);
     this.mesh.name=this.isDriver?'Hotdog driver':'Hotdog passenger';
+    this.mesh.frustumCulled=false;
     this.mesh.userData.shared=true;
     this.characterId=asset.id;
     this.group.add(this.mesh);
     return true;
   }
   setVisible(v){
-    if(this.mesh)this.mesh.visible=v;
+    this.visible=!!v;
+    if(this.mesh)this.mesh.visible=this.visible;
   }
   update(visible,characterId,t,steerAngle,far=false){
     if(!visible){
       this.setVisible(false);
       return;
     }
+    this.visible=true;
     if(!this.ensure(characterId))return;
     const actor=this.visitor;
     const {asset,bind:b,pose:o,shader:{uniforms:u}}=actor;
@@ -148,10 +152,12 @@ export class HotdogRider{
         bendJoint(shoulder,wrist,pole,.31,.279,elbow);
         u.grasp.value.setComponent(i,.98);
       }else{
-        grasp.set(sx-sign*.13,1.28,sz-.14);
+        grasp.set(sx-sign*.11,1.30,sz-.15);
         knuckles.set(sign*.25,-.15,-.95).normalize();
-        pole.set(-sign*.75,-.85,.50);
+        pole.set(-sign*.28,-.92,.38);
         handFrame(grasp,knuckles,shoulder,sign);
+        bendJoint(shoulder,wrist,pole,.31,.279,elbow);
+        handFrame(grasp,knuckles,elbow,sign);
         bendJoint(shoulder,wrist,pole,.31,.279,elbow);
         u.grasp.value.setComponent(i,.28);
       }
@@ -171,5 +177,6 @@ export class HotdogRider{
     this.mesh=null;
     this.visitor=null;
     this.characterId=null;
+    this.visible=false;
   }
 }
