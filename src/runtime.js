@@ -152,10 +152,19 @@ export class Runtime{
     // unhandled while geometry builds. Only block first-frame startup indoors.
     this._visitorsPromise=null;
     const visitorsPromise=this.ensureVisitors();
+    // The compact pass adds a second download. Keep touch, Data Saver and
+    // explicit High on the original path, as well as native and indoor starts.
+    const progressiveDetails=!this.native&&!phone&&!compact&&!inside&&this.q<2&&
+      this.settings.quality!=='2'&&!navigator.connection?.saveData;
     const geometry=Promise.all([readCampus(),unpack(afternoon?'afternoon':'light')])
       .then(([world,bounce])=>this.build(world,bounce,afternoon,threaded,inside));
-    const [,palette,visitors,crowns,outside]=await Promise.all([
-      geometry,loadPalette(compact,afternoon,this.textureWorker,inside&&!this.native),
+    const [,palette,initialDetails,visitors,crowns,outside]=await Promise.all([
+      geometry,loadPalette(compact,afternoon,this.textureWorker,(inside||progressiveDetails)&&!this.native),
+      progressiveDetails
+        ? loadDetails(true,this.textureWorker)
+            .then(details=>({details,isCompact:true}))
+            .catch(()=>loadDetails(false,this.textureWorker).then(details=>({details,isCompact:false})))
+        : Promise.resolve(null),
       inside?visitorsPromise:Promise.resolve(null),
       getImage(afternoon?'treeline-late':'treeline',compact),
       inside?null:this.outdoorAssets()
@@ -163,6 +172,13 @@ export class Runtime{
     const {light}=this;
     if(this.software)palette.anisotropy=2;
     light.install(palette);
+    if(initialDetails?.details){
+      light.surfaces(initialDetails.details);
+      this._needsFullDetails=initialDetails.isCompact;
+      this._detailRetries=0;
+      this._fullDetailsPromise=null;
+      this._detailTimer=0
+    }
     if(visitors)light.visitors=visitors;
     else if(this._visitorsLoaded)light.visitors=this._visitorsLoaded;
     this.visitorsReady=this.ensureVisitors();
@@ -389,6 +405,7 @@ export class Runtime{
     this.scale=1;this.average=0;this.frame=0;
     const q=this.quality();
     if(q!==this.q){
+      if(q===2&&this._needsFullDetails)this.ensureFullDetails();
       this.stream?.setQuality(q);
       this.rays.invalidate();
       this.light.setQuality(q);this.q=q;this.force=true
@@ -409,6 +426,60 @@ export class Runtime{
     this.relocate(p);
     this.render(0,{force:true})
   }
+  ensureFullDetails(loader=loadDetails){
+    if(this.cancelled||!this._needsFullDetails)return Promise.resolve(!this.cancelled);
+    if(this._fullDetailsPromise)return this._fullDetailsPromise;
+    if(this._detailTimer){clearTimeout(this._detailTimer);this._detailTimer=0}
+    if(this._detailOnlineListener){
+      removeEventListener('online',this._detailOnlineListener);
+      this._detailOnlineListener=null
+    }
+    const p=this._fullDetailsPromise=Promise.resolve()
+      .then(()=>loader(false,this.textureWorker))
+      .then(details=>{
+        if(this.cancelled){
+          details?.reliefMap?.dispose?.();
+          details?.closeTex?.dispose?.();
+          return false
+        }
+        this.light.surfaces(details);
+        this._needsFullDetails=false;
+        this._detailRetries=0;
+        this._fullDetailsPromise=null;
+        this.force=true;
+        return true
+      })
+      .catch(err=>{
+        if(this._fullDetailsPromise===p)this._fullDetailsPromise=null;
+        console.warn('Background full detail texture upgrade failed',err);
+        if(!this.cancelled&&this._needsFullDetails&&(this._detailRetries||0)<3){
+          const delays=[3000,8000,15000];
+          const delay=delays[this._detailRetries++];
+          this._detailTimer=setTimeout(()=>{
+            this._detailTimer=0;
+            this.ensureFullDetails(loader)
+          },delay)
+        }else if(!this.cancelled&&this._needsFullDetails&&!this._detailOnlineListener&&typeof addEventListener==='function'){
+          this._detailOnlineListener=()=>{
+            this._detailOnlineListener=null;
+            this._detailRetries=0;
+            this.ensureFullDetails(loader)
+          };
+          addEventListener('online',this._detailOnlineListener,{once:true})
+        }
+        return false
+      });
+    return p
+  }
+  scheduleFullDetails(loader=loadDetails){
+    if(!this._needsFullDetails||this._fullDetailsPromise||this._detailTimer||this.cancelled)return;
+    this._detailTimer=setTimeout(()=>{
+      this._detailTimer=0;
+      const run=()=>this.ensureFullDetails(loader);
+      if(typeof requestIdleCallback==='function')requestIdleCallback(run,{timeout:2000});
+      else run()
+    },1200)
+  }
   async arrive(p,progress,beforePrime){
     if(!this.outdoors)await this.prepareOutside();
     this.relocate(p);
@@ -418,7 +489,8 @@ export class Runtime{
     await this.stream.prime(this.state.x,this.state.z,this.camera,progress);
     this.render(0,{force:true,primed:true});
     this.frames?.submit();
-    this.schedulePostArrival()
+    this.schedulePostArrival();
+    this.scheduleFullDetails()
   }
   // Without a choice, look the way friends already see this player.
   get character(){return this.settings.character??defaultCharacter(this.friends?.room?.seat)}

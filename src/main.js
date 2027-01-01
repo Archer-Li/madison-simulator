@@ -1555,15 +1555,19 @@ async function save(){
   if(view!=='photo'||save.busy)return;
   save.busy=true;
   try{
-    if(game.rays.enabled)await Promise.all([game.rays.ready(),game.native?.optics.rays.prepare()]);
-    if(game.ensureVisitors){
-      const visitors=await game.ensureVisitors();
-      if(!visitors){
-        toast('Visitors are still loading. Try saving again.',2800,'Camera');
-        return
-      }
-    }
+    // A photo needs both final materials and dressed visitors. Keep the
+    // requests concurrent so a slow retry doesn't hold up the other loads.
+    const [visitors,fullReady]=await Promise.all([
+      game.ensureVisitors?game.ensureVisitors():true,
+      game.ensureFullDetails?game.ensureFullDetails():true,
+      ...(game.rays.enabled?[game.rays.ready(),game.native?.optics.rays.prepare()]:[])
+    ]);
     if(view!=='photo')return;
+    if(!visitors||!fullReady){
+      toast(!visitors?'Visitors are still loading. Try saving again.':
+        'Full-resolution textures are still loading. Try saving again.',2800,'Camera');
+      return
+    }
     const line=game.fishing.line;
     const subject=game.fishing.photoCatch&&line.phase==='landed'?
       line.fish.species.name+'-'+line.fish.mm+'mm':area;
