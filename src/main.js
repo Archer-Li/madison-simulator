@@ -43,6 +43,7 @@ import {isAfloat} from './sailing-rules.js';
 import {SailingPanel} from './sailing-panel.js';
 import {DronePanel} from './drone-panel.js';
 import {RidePanel} from './ride-panel.js';
+import {HOTDOG_IDLE_RETURN_MS} from './hotdog-vehicle.js';
 import {VehicleRadio} from './vehicle-radio.js';
 import {defaultCharacter,isCharacter} from './characters.js';
 import {markCharacter,readName} from './character-panel.js';
@@ -1261,13 +1262,19 @@ function telemetry(start=false){
   radio.setPAAvailable(paAvail,!!(radioVoice?.micOpen&&!radioVoice.room?.public),parkedMode);
   const radioVehPos=state.mode==='hotdog'?game?.hotdog?.sourcePosition?.():{x:state.x,y:state.foot||0,z:state.z};
   radio.vehicle(!flying()&&state.mode,radioVehPos);
-  if(radio.parked?.mode==='hotdog'&&game?.hotdog?.occupiedBy&&game.hotdog.occupiedBy!=='local'){
-    radio.stopParked();
+  if(radio.parked?.mode==='hotdog'){
+    const selfId=friends?.room?.id!=null?String(friends.room.id):null;
+    const occ=game?.hotdog?.occupiedBy;
+    const hdPos=game?.hotdog?.sourcePosition?.();
+    const takenByOther=!!(occ&&occ!=='local'&&occ!==selfId);
+    const movedAway=!!(hdPos&&Number.isFinite(hdPos.x)&&Number.isFinite(hdPos.z)&&
+      Math.hypot(hdPos.x-radio.parked.x,hdPos.z-radio.parked.z)>1.5);
+    const expired=performance.now()-(radio.parked.parkedAt||0)>=HOTDOG_IDLE_RETURN_MS;
+    if(takenByOther||movedAway||expired){
+      radio.stopParked();
+    }
   }
-  radio.updateListener(
-    {x:state.x,y:state.foot||0,z:state.z,yaw:state.yaw,interior:game?.interior?.id||0},
-    radio.parked?.mode==='hotdog'?game?.hotdog?.sourcePosition?.():null
-  );
+  radio.updateListener({x:state.x,y:state.foot||0,z:state.z,yaw:state.yaw,interior:game?.interior?.id||0});
   if(flying()){
     for(const {button} of invitations)button.hidden=true;
     carButton.hidden=true;

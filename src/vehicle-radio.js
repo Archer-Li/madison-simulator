@@ -223,7 +223,7 @@ export class VehicleRadio{
     this.open(false);
     this.sync()
   }
-  updateListener(listenerPose,parkedPos=null){
+  updateListener(listenerPose){
     const ctx=this.sound.ctx;
     if(!this.localGain||!ctx)return;
     const now=ctx.currentTime;
@@ -231,11 +231,6 @@ export class VehicleRadio{
       this.localGain.gain.setTargetAtTime(1,now,.04);
       if(this.localPanner)this.localPanner.pan.setTargetAtTime(0,now,.04);
       return
-    }
-    if(parkedPos&&Number.isFinite(parkedPos.x)&&Number.isFinite(parkedPos.z)){
-      this.parked.x=parkedPos.x;
-      this.parked.z=parkedPos.z;
-      if(Number.isFinite(parkedPos.y))this.parked.y=parkedPos.y;
     }
     const mix=radioMix(listenerPose,this.parked,this.parked.mode);
     this.localGain.gain.setTargetAtTime(mix.gain,now,.04);
@@ -268,19 +263,25 @@ export class VehicleRadio{
     // Exiting a vehicle (real exit only): keep playing & broadcasting if PA is active and supported.
     if(!forceStop&&!this.viewHidden&&this.broadcast&&this.on&&this.track&&this.vehicleMode&&
       this.canPark(this.vehicleMode)&&pos&&Number.isFinite(pos.x)&&Number.isFinite(pos.z)){
+      const wasParked=!!this.parked;
+      const wasInVehicle=this.inVehicle;
       if(!this.parked){
         this.parked={
           mode:this.vehicleMode,
           x:pos.x,
           y:Number.isFinite(pos.y)?pos.y:0,
           z:pos.z,
-          interior:0
+          interior:0,
+          parkedAt:performance.now()
         };
       }
       this.inVehicle=false;
+      const wasHidden=this.button.hidden;
       this.button.hidden=false;
-      this.notifyBroadcast();
-      this.render();
+      if(!wasParked||wasInVehicle||wasHidden){
+        this.notifyBroadcast();
+        this.render()
+      }
       return
     }
     const changed=!!this.vehicleMode||!!this.parked||this.broadcast||this.inVehicle;
