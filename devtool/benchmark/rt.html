@@ -70,7 +70,7 @@ async function wait(fn,phase){
 function check(v,why){if(!v)throw Error(why)}
 async function load(gpu,rt){
   f=document.createElement('iframe');f.title='Campus';stage.replaceChildren(f);fit();
-  f.src='./qa-'+(gpu?'next':'main')+'.html?start=terrace&mode=walk&quality=high&rt='+rt+'&light=morning&season=fall&weather=clear&renderer='+(gpu?'webgpu':'webgl2')+(profile?'&stats=1':'');
+  f.src='./qa-'+(gpu?'next':'main')+'.html?start=terrace&mode=walk&quality=high&rt='+rt+'&light=morning&season=fall&weather=clear&renderer='+(gpu?'webgpu':'webgl2')+(profile||opts.has('diagnose')?'&stats=1':'');
   await wait(()=>f.contentDocument?.getElementById('play')&&f.contentDocument.readyState==='complete','loading game');
   const win=f.contentWindow;
   win.routeSize=size;
@@ -187,6 +187,52 @@ async function sample({g,win},gpu,rt,where,tag){
   }
   out.textContent+=JSON.stringify(data)+'\n';
 }
+// Isolate rendering costs on the desktop without modifying shipped passes.
+async function inspect({g,win},where){
+  const r=g.native,p=r.p,[x,z,yaw,pitch]=where.pose;
+  win.routeHold=true;
+  await win.routeSetup(where.time,where.weather,where.season);
+  await g.arrive({x,z,yaw,pitch,mode:'walk'},()=>{});
+  await r.p.prepareHigh();
+  const {draw,begin}=r,contact=p.contact.render,lake=p.lake.draw,update=p.lake.update;
+  let cut;
+  const skip=({m,g,o})=>{
+    const u=m.uniforms||{},a=g.attributes;
+    switch(cut){
+      case 'empty':return true;
+      case 'opaque':return !m.transparent;
+      case 'alpha':return m.transparent;
+      case 'enamel':return !!(m.userData?.terraceEnamel||m.userData?.raySurface==='enamel');
+      case 'people':return !!(u.bodies||u.wardrobe||a.jointIds);
+      case 'bodies':return !!u.bodies;
+      case 'waterfront':return !!(a.motion||a.flow||a.trail||u.sailPrint);
+      case 'trees':return !!(u.nature||u.florets||u.trees||u.crowns||u.woods||u.tufts);
+      case 'street':return !!(u.ride||u.moves||u.signs||u.plates||u.rider);
+      case 'ground':return !!u.groundMap;
+    }
+    return false
+  };
+  r.begin=function(){begin.call(r);if(cut==='msaa')r.multisample=null};
+  r.draw=function(pass,items,...args){return draw.call(r,pass,items.filter(o=>!skip(o)),...args)};
+  p.contact.render=(...a)=>{if(cut!=='near')return contact(...a)};
+  p.lake.draw=(...a)=>{if(cut!=='lake')return lake(...a)};
+  if(update)p.lake.update=(...a)=>{if(cut!=='mirror')return update(...a)};
+  for(cut of ['full','near','msaa','lake','mirror','empty','opaque','alpha','enamel','people','bodies','waterfront','trees','street','ground','full']){
+    note.textContent='Profiling '+where.scene+' / '+cut;
+    const times=[];
+    for(let i=0;i<5;i++){
+      const then=performance.now();
+      g.render(.016);
+      await r.device.queue.onSubmittedWorkDone();
+      if(i>0)times.push(rnd(performance.now()-then));
+      await tick();
+    }
+    check(!r.errors.length,r.errors.join());
+    out.textContent+=JSON.stringify({scene:where.scene,cut,times,passes:r.timer?.latest?.passes})+'\n'
+  }
+  Object.assign(r,{draw,begin});p.lake.draw=lake;p.contact.render=contact;if(update)p.lake.update=update;
+}
+
 run.onclick=async()=>{
   visible=!document.hidden;profile=timing.checked;timing.disabled=run.disabled=$('renderer').disabled=$('rt').disabled=true;
   gallery.replaceChildren();out.textContent='';note.dataset.state='running';
@@ -201,6 +247,11 @@ run.onclick=async()=>{
       note.textContent='Loading '+backend;
       const gpu=backend==='webgpu',order=gpu&&builds.length>1?[...modes].reverse():modes;
       const game=await load(gpu,order[0]);
+      if(opts.has('diagnose')){
+        check(gpu&&rt==='off','Choose WebGPU with RT off to isolate raster costs');
+        for(const scene of scenes){await inspect(game,scene);n++}
+        note.textContent='Profiling complete';return
+      }
       for(const mode of order)for(const scene of scenes)await sample(game,gpu,mode,scene,++n+'/'+total);
     }
     note.textContent='Complete · '+n+' valid samples';note.dataset.state='done';
