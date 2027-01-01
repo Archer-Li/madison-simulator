@@ -152,7 +152,8 @@ export class Runtime{
     // 4x fewer RGBA pixels) for fast first-frame startup, then seamlessly upgrade
     // to full-resolution detail sheets in the background after arrival. If compact
     // detail assets fail, fall back directly to full-resolution detail sheets.
-    const progressiveDetails=!this.native&&!compact&&!inside&&this.q<2&&this.settings.quality!=='2';
+    const saveData=!!navigator.connection?.saveData;
+    const progressiveDetails=!this.native&&!phone&&!compact&&!saveData&&!inside&&this.q<2&&this.settings.quality!=='2';
     const geometry=Promise.all([readCampus(),unpack(afternoon?'afternoon':'light')])
       .then(([world,bounce])=>this.build(world,bounce,afternoon,threaded,inside));
     const [,palette,initialDetails,visitors,crowns,outside]=await Promise.all([
