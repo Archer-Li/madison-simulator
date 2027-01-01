@@ -114,7 +114,7 @@ if(invited){
 const requestQuality=new Map([['auto','auto'],['performance','0'],['balanced','1'],['high','2']]);
 const settings={
   time:choice(TIMES,link.get('light'),savedTime),
-  season:ENABLE_SEASON_WEATHER?choice(SEASONS,link.get('season'),savedSeason):DEFAULT_CLIMATE.season,
+  season:ENABLE_SEASON_WEATHER?choice(SEASONS,link.get('season'),savedSeason):(link.has('season')?choice(SEASONS,link.get('season'),DEFAULT_CLIMATE.season):DEFAULT_CLIMATE.season),
   weather:ENABLE_SEASON_WEATHER?choice(WEATHERS,link.get('weather'),savedWeather):DEFAULT_CLIMATE.weather,
   summerPiers:invitedPiers(location)??usualPiers,
   reduce:stored.reduce??matchMedia('(prefers-reduced-motion:reduce)').matches,

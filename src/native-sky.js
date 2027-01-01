@@ -88,7 +88,7 @@ export function createSky(d,game){
     values[8]=u.dusk?.value?.x??0;
     values[9]=u.dusk?.value?.y??0;
     values[10]=u.dusk?.value?.z??0;
-    values[11]=0;
+    values[11]=u.dusk?.value?.w??0;
     d.queue.writeBuffer(weather,0,values)
   }
   update();
@@ -155,9 +155,44 @@ fn skyStarField(ray:vec3f)->f32{
   let at=cell+.25+.5*vec3f(skyStars(cell.yz+3.1),skyStars(cell.zx+7.7),skyStars(cell.xy+11.3));
   return (1.-smoothstep(.05,.21,distance(q,at)))*(.3+.7*fract(seed*61.7));
 }
+fn skyAurora(ray:vec3f,lakeMode:bool)->vec3f{
+  let strength=skyParams.dusk.w;
+  if(strength<=.004||ray.y<=.008){return vec3f(0.);}
+  let north=smoothstep(-.25,.52,-ray.z);
+  let elev=smoothstep(.018,.15,ray.y)*(1.-smoothstep(.62,.95,ray.y));
+  let mask=strength*north*elev;
+  if(mask<=.002){return vec3f(0.);}
+  let t=skyParams.weather.w*.048;
+  var glow=vec3f(0.);
+  let steps=select(6,4,lakeMode);
+  let inv=1./f32(steps);
+  for(var i=0;i<steps;i++){
+    let h=(f32(i)+.5)*inv;
+    let p=ray.xz/(ray.y+.38-.26*h);
+    let drift=skySoftNoise(vec2f(p.x*.34+t*.42,p.y*.28-t*.18));
+    let sway=sin(p.x*.78+t*1.05+drift*3.6)*.56+cos(p.x*1.52-t*.68+drift*2.2)*.22;
+    let d1=abs(p.y+1.45+sway);
+    let b1=exp(-d1*d1*6.2);
+    let sway2=sin(p.x*.62-t*.82+drift*3.1+2.1)*.68;
+    let d2=abs(p.y+2.65+sway2);
+    let b2=exp(-d2*d2*4.4)*.72;
+    let ribbon=b1+b2;
+    let rayCoord=p.x*5.8+sway*2.6;
+    let rays=.36+.64*skySoftNoise(vec2f(rayCoord,p.y*.9-t*.55))
+      *(.62+.38*sin(rayCoord*3.8+t*2.2+h*2.1));
+    let profile=smoothstep(0.,.14,h)*exp(-h*1.85);
+    let sheet=ribbon*rays*profile;
+    let lower=mix(vec3f(.06,.96,.38),vec3f(.07,.88,.62),smoothstep(.18,.58,drift));
+    let upper=mix(vec3f(.48,.16,.86),vec3f(.78,.12,.52),smoothstep(.45,.92,h));
+    let tint=mix(lower,upper,smoothstep(.22,.72,h));
+    glow+=tint*sheet;
+  }
+  return glow*(mask*select(.68,1.02,lakeMode));
+}
 fn skyNightDome(ray:vec3f)->vec3f{
   let moonlit=frame.weather.w;
   var c=skyNightAir(ray)+vec3f(.8,.86,1.)*skyStarField(ray)*smoothstep(.03,.24,saturate(ray.y));
+  c+=skyAurora(ray,false);
   let facing=dot(ray,frame.dir.xyz)*step(.001,moonlit);
   let disc=smoothstep(.99992,.99996,facing);
   c+=moonlit*(vec3f(.92,.93,.89)*disc*(.8+.2*skySoftNoise(ray.xy*230.))
@@ -255,6 +290,10 @@ fn skyModel(dir:vec3f,lakeMode:bool)->vec3f{
     let r2=.009+.4*cone*cone;
     let stars=exp(-dot(point,point)/r2)*(.009/r2)*smoothstep(.971,1.,skyStars(cell));
     radiance+=vec3f(.51,.61,.8)*stars*night*smoothstep(.04,.33,y);
+  }
+  if(skyParams.dusk.w>.004 && y>.008){
+    let aurora=skyAurora(dir,lakeMode);
+    radiance+=aurora*aurora;
   }
   let edge=max(.00028,pixel*.75);
   let disc=1.-smoothstep(.01025-edge,.01025+edge,length(dir-sunDir));

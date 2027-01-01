@@ -7,7 +7,7 @@ export const BEAMS=6;
 //   climate: cloud, night, snow on the ground, wet ground
 //   foliageYear: bare trees, green leaves, spring leaves, fallen leaves gone
 //   keyLight: lost direct light, moonlight, lost warmth, fog per meter
-//   dusk: direction of the sun (x, z) and strength of its afterglow
+//   dusk: direction of the sun (x, z), strength of its afterglow, and winter-night aurora strength
 export const climateUniforms=`
 uniform vec4 climate,foliageYear,keyLight,dusk;
 uniform vec4 beamAt[${BEAMS}];
@@ -123,7 +123,15 @@ vec3 throughFog(vec3 sky,vec3 ray){
 }
 vec3 climateSkyAt(vec3 clear,vec3 ray){
   vec3 sky=climate.y>=1.?vec3(0.):mix(clear,mix(vec3(.702,.735,.768),vec3(.67,.696,.727),smoothstep(.01,.35,ray.y)),smoothstep(0.,.85,climate.x));
-  if(climate.y>.004)sky=mix(sky,mix(nightAir(ray),cityCloud(ray),climate.x*.94),climate.y);
+  if(climate.y>.004){
+    vec3 night=mix(nightAir(ray),cityCloud(ray),climate.x*.94);
+    if(dusk.w>.004){
+      float north=smoothstep(-.25,.55,-ray.z);
+      float elev=smoothstep(.02,.22,ray.y)*(1.-smoothstep(.58,.96,ray.y));
+      night+=vec3(.11,.56,.38)*(dusk.w*north*elev*.22*(1.-climate.x*.9));
+    }
+    sky=mix(sky,night,climate.y);
+  }
   return throughFog(sky,ray);
 }
 `;
@@ -136,8 +144,42 @@ float starField(vec3 ray){
   vec3 at=cell+.25+.5*vec3(hash12(cell.yz+3.1),hash12(cell.zx+7.7),hash12(cell.xy+11.3));
   return (1.-smoothstep(.05,.21,distance(q,at)))*(.3+.7*fract(seed*61.7));
 }
+vec3 auroraBorealis(vec3 ray){
+  if(dusk.w<=.004||ray.y<=.008)return vec3(0.);
+  // North is -Z in Madison campus coordinates, looking out across Lake Mendota.
+  float north=smoothstep(-.25,.52,-ray.z);
+  float elev=smoothstep(.018,.15,ray.y)*(1.-smoothstep(.62,.95,ray.y));
+  float mask=dusk.w*north*elev;
+  if(mask<=.002)return vec3(0.);
+  float t=time*.048;
+  vec3 glow=vec3(0.);
+  for(int i=0;i<6;i++){
+    float h=(float(i)+.5)/6.;
+    vec2 p=ray.xz/(ray.y+.38-.26*h);
+    float drift=softNoise(vec2(p.x*.34+t*.42,p.y*.28-t*.18));
+    float sway=sin(p.x*.78+t*1.05+drift*3.6)*.56+cos(p.x*1.52-t*.68+drift*2.2)*.22;
+    float d1=abs(p.y+1.45+sway);
+    float b1=exp(-d1*d1*6.2);
+    float sway2=sin(p.x*.62-t*.82+drift*3.1+2.1)*.68;
+    float d2=abs(p.y+2.65+sway2);
+    float b2=exp(-d2*d2*4.4)*.72;
+    float ribbon=b1+b2;
+    // Vertical magnetic field-line striations shimmering along each curtain.
+    float rayCoord=p.x*5.8+sway*2.6;
+    float rays=.36+.64*softNoise(vec2(rayCoord,p.y*.9-t*.55))
+      *(.62+.38*sin(rayCoord*3.8+t*2.2+h*2.1));
+    float profile=smoothstep(0.,.14,h)*exp(-h*1.85);
+    float sheet=ribbon*rays*profile;
+    vec3 lower=mix(vec3(.06,.96,.38),vec3(.07,.88,.62),smoothstep(.18,.58,drift));
+    vec3 upper=mix(vec3(.48,.16,.86),vec3(.78,.12,.52),smoothstep(.45,.92,h));
+    vec3 tint=mix(lower,upper,smoothstep(.22,.72,h));
+    glow+=tint*sheet;
+  }
+  return glow*(mask*.68);
+}
 vec3 nightSky(vec3 ray){
   vec3 c=nightAir(ray)+vec3(.8,.86,1.)*starField(ray)*smoothstep(.03,.24,sat(ray.y));
+  c+=auroraBorealis(ray);
   float facing=dot(ray,sun)*step(.001,keyLight.y);
   float disc=smoothstep(.99992,.99996,facing);
   c+=keyLight.y*(vec3(.92,.93,.89)*disc*(.8+.2*softNoise(ray.xy*230.))

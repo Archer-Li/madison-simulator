@@ -204,6 +204,10 @@ fn lakePixel(i:WaterPoint,receiver:bool)->vec4f{
   let tint=mix(vec3f(1.,.949,.824),vec3f(1.,.688,.323),late);
   basin*=mix(vec3f(1.),mix(vec3f(.71,.743,.828),vec3f(.962,.845,.749),wetVis),late);
   var color=mix(basin,env,fres)*mix(1.,.74+.26*wetVis/max(.02,directPower),smoothstep(.02,.3,directPower));
+  if(skyParams.dusk.w>.004){
+    let auroraShimmer=skyAurora(ray,true)*(1.-.9*cloud);
+    color+=auroraShimmer*(.24+.54*fres)*horizon;
+  }
   color+=direct*tint*(core*mix(4.3,1.47,late)+veil*mix(.245,.137,late));
   let chop=abs(.72*wave.x+.54*crossWind.y+.52*ripple.x);
   let crest=smoothstep(.206,.384,chop)*smoothstep(.12,.31,dot(slope,vec2f(.74,.67)));

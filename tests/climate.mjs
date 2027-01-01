@@ -221,3 +221,41 @@ test('sailing wake, road markings and sailboats honor climate shaders',()=>{
   const lakeSource=readFileSync(new URL('../src/lake.js',import.meta.url),'utf8');
   assert.match(lakeSource,/vec3\(\.743\+\.367\*diffuse\*sunlit\)/,'moored sailboats dim with sunlit at night');
 });
+
+test('winter nights enable Aurora Borealis in climate conditions and sky/lake shaders',()=>{
+  const winterDate=madisonDate(2026,12,31,22);
+  const summerDate=madisonDate(2026,7,10,22);
+
+  // Clear winter night -> full aurora
+  const winterNight=conditions({season:'winter',weather:'clear',time:'night'},winterDate);
+  assert.equal(winterNight.aurora,1,'clear winter night has full aurora');
+
+  // Auto season on a winter night -> full aurora
+  const autoWinterNight=conditions({season:'auto',weather:'clear',time:'night'},winterDate);
+  assert.equal(autoWinterNight.aurora,1,'auto season during Madison winter night enables aurora');
+
+  // Heavy cloud attenuates aurora
+  const cloudyWinter=conditions({season:'winter',weather:'cloudy',time:'night'},winterDate);
+  assert.ok(cloudyWinter.aurora>0&&cloudyWinter.aurora<.3,'cloudy winter night dims aurora');
+
+  // Daytime in winter -> no aurora
+  for(const time of ['morning','noon','afternoon']){
+    assert.equal(conditions({season:'winter',weather:'clear',time},winterDate).aurora,0,`winter ${time} has no aurora`);
+  }
+
+  // Non-winter nights -> no aurora
+  for(const season of ['spring','summer','fall']){
+    assert.equal(conditions({season,weather:'clear',time:'night'},summerDate).aurora,0,`${season} night has no aurora`);
+  }
+
+  // WebGL 2 & WebGPU sky and lake reflection shaders wire dusk.w aurora
+  const climateShader=readFileSync(new URL('../src/climate-shader.js',import.meta.url),'utf8');
+  const weatherSource=readFileSync(new URL('../src/weather.js',import.meta.url),'utf8');
+  const nativeSky=readFileSync(new URL('../src/native-sky.js',import.meta.url),'utf8');
+  const nativeWater=readFileSync(new URL('../src/native-water.js',import.meta.url),'utf8');
+  assert.match(climateShader,/vec3 auroraBorealis\(vec3 ray\)/);
+  assert.match(weatherSource,/auroraBorealis\(/,'WebGL 2 lake water reflects aurora');
+  assert.match(nativeSky,/fn skyAurora\(ray:vec3f,lakeMode:bool\)->vec3f/);
+  assert.match(nativeSky,/values\[11\]=u\.dusk\?\.value\?\.w\?\?0/);
+  assert.match(nativeWater,/skyAurora\(ray,true\)/,'WebGPU lake water reflects aurora');
+});
