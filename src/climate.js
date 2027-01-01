@@ -31,6 +31,11 @@ const BURIED=.4;
 
 const step=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
 export const choice=(options,value,fallback)=>value==='auto'||Object.hasOwn(options,value)?value:fallback;
+export function resolveSeason(linkValue,savedSeason,enabled=ENABLE_SEASON_WEATHER,devOptIn=false){
+  if(enabled)return choice(SEASONS,linkValue,savedSeason);
+  if(devOptIn&&linkValue!=null)return choice(SEASONS,linkValue,DEFAULT_CLIMATE.season);
+  return DEFAULT_CLIMATE.season
+}
 export function savedTimeChoice(stored={}){
   // Saves from when morning was the default wrote time:'morning' on any persist.
   // Migrate unmarked morning saves to live Madison time unless explicitly chosen.

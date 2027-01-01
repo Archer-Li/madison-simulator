@@ -6,7 +6,7 @@ import * as T from 'three';
 import {madisonDate,madisonParts,clockText,sunAt,sunTimes} from '../src/madison-time.js';
 import {SEASONS,seasonOf,snowCover} from '../src/seasons.js';
 import {LiveWeather,readReport,weatherOf} from '../src/live-weather.js';
-import {BAKED_SUN,DEFAULT_CLIMATE,TIMES,WEATHERS,choice,conditions,savedTimeChoice} from '../src/climate.js';
+import {BAKED_SUN,DEFAULT_CLIMATE,ENABLE_SEASON_WEATHER,TIMES,WEATHERS,choice,conditions,resolveSeason,savedTimeChoice} from '../src/climate.js';
 import {ClimateSession} from '../src/climate-session.js';
 import {climateNote,climateOptions,climatePopover,clockIcon,clockLabel,sceneryLink} from '../src/climate-panel.js';
 import {Bicycle} from '../src/bicycle.js';
@@ -255,7 +255,31 @@ test('winter nights enable Aurora Borealis in climate conditions and sky/lake sh
   const nativeWater=readFileSync(new URL('../src/native-water.js',import.meta.url),'utf8');
   assert.match(climateShader,/vec3 auroraBorealis\(vec3 ray\)/);
   assert.match(weatherSource,/auroraBorealis\(/,'WebGL 2 lake water reflects aurora');
-  assert.match(nativeSky,/fn skyAurora\(ray:vec3f,lakeMode:bool\)->vec3f/);
+  assert.match(nativeSky,/fn auroraHash\(v:vec2f\)->f32/,'WebGPU aurora uses dedicated hash matching WebGL hash12');
+  assert.match(nativeSky,/fn skyAurora\(ray:vec3f\)->vec3f/);
   assert.match(nativeSky,/values\[11\]=u\.dusk\?\.value\?\.w\?\?0/);
-  assert.match(nativeWater,/skyAurora\(ray,true\)/,'WebGPU lake water reflects aurora');
+  assert.match(nativeWater,/skyAurora\(normalize\(mix\(ray,flatRay,\.18\*rough\)\)\)/,'WebGPU lake water reflects aurora with matching smoothed ray');
+});
+
+test('paused season links stay fall/clear in production with zero forecast requests',async()=>{
+  assert.equal(ENABLE_SEASON_WEATHER,false);
+  for(const param of ['auto','winter','summer','spring',null]){
+    assert.equal(resolveSeason(param,'winter',false,false),DEFAULT_CLIMATE.season,`prod ?season=${param} stays fall`);
+  }
+  assert.equal(resolveSeason('winter','fall',false,true),'winter','dev/lab opt-in allows ?season=winter');
+
+  let calls=0;
+  const live=new LiveWeather(async()=>{calls++;return reply(reading())()});
+  const settings={
+    season:resolveSeason('auto','fall',ENABLE_SEASON_WEATHER,false),
+    weather:ENABLE_SEASON_WEATHER?'auto':DEFAULT_CLIMATE.weather,
+    time:'night'
+  };
+  const session=new ClimateSession(settings,()=>{},live);
+  const dec31=madisonDate(2026,12,31,22);
+  const scene=session.read(dec31);
+  await session.tick(dec31.getTime());
+  assert.equal(scene.season,'fall');
+  assert.equal(scene.weather,'clear');
+  assert.equal(calls,0,'paused ?season=auto&weather=auto must make zero forecast calls');
 });

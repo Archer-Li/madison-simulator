@@ -123,15 +123,7 @@ vec3 throughFog(vec3 sky,vec3 ray){
 }
 vec3 climateSkyAt(vec3 clear,vec3 ray){
   vec3 sky=climate.y>=1.?vec3(0.):mix(clear,mix(vec3(.702,.735,.768),vec3(.67,.696,.727),smoothstep(.01,.35,ray.y)),smoothstep(0.,.85,climate.x));
-  if(climate.y>.004){
-    vec3 night=mix(nightAir(ray),cityCloud(ray),climate.x*.94);
-    if(dusk.w>.004){
-      float north=smoothstep(-.25,.55,-ray.z);
-      float elev=smoothstep(.02,.22,ray.y)*(1.-smoothstep(.58,.96,ray.y));
-      night+=vec3(.11,.56,.38)*(dusk.w*north*elev*.22*(1.-climate.x*.9));
-    }
-    sky=mix(sky,night,climate.y);
-  }
+  if(climate.y>.004)sky=mix(sky,mix(nightAir(ray),cityCloud(ray),climate.x*.94),climate.y);
   return throughFog(sky,ray);
 }
 `;
