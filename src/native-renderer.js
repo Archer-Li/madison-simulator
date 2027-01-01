@@ -139,7 +139,7 @@ class NativeRenderer{
     this.timer?.begin(this.frames);
     this.encoder=d.createCommandEncoder({label:'Campus frame'});
     this.matrices.clear();this.shadowPasses=0;
-    this.cache.begin();this.count=0;this.bones=0;this.views=0;this.overlay=false;this.target=null;
+    this.cache.begin(true);this.count=0;this.bones=0;this.views=0;this.overlay=false;this.target=null;
     if(!this.color||w!==this.color.width||h!==this.color.height){
       this.color?.destroy();this.depth?.destroy();
       const make=format=>d.createTexture({format,size:[w,h],usage:textureUsage()|GPUTextureUsage.COPY_DST});

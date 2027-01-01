@@ -99,17 +99,21 @@ function pack(g){
 const revision=a=>a.isInterleavedBufferAttribute?a.data.version:a.version;
 export class MeshCache{
   constructor(device){
-    this.device=device;this.bytes=0;this.cache=new Map();this.clock=0;this.retire=[];
+    this.device=device;this.bytes=0;this.cache=new Map();this.clock=0;this.retire=[];this.recording=false;
     const identity=new Float32Array(20);
     for(const k of [0,5,10,15,16,17,18,19])identity[k]=1;
     this.turf=new Float32Array(4096*20);
     this.lawnBuffer=null;
     this.identity=this.upload(null,identity)
   }
+  discard(buffer){
+    if(this.recording)this.retire.push(buffer);
+    else{this.bytes-=buffer.size;buffer.destroy()}
+  }
   upload(buffer,data,usage=GPUBufferUsage.VERTEX,replace=false){
     const size=Math.ceil(data.byteLength/4)*4;
     if(!buffer||replace||buffer.size<size){
-      if(buffer)this.retire.push(buffer);
+      if(buffer)this.discard(buffer);
       this.bytes+=size;
       buffer=this.device.createBuffer({size,usage:usage|GPUBufferUsage.COPY_DST})
     }
@@ -127,7 +131,7 @@ export class MeshCache{
       const drop=()=>{
         if(r.users)return;
         if(r.shared&&--r.shared.users===0)r.shared.drop();
-        for(const b of [r.vertex,r.index,r.instances,r.depth])if(b)this.retire.push(b);
+        for(const b of [r.vertex,r.index,r.instances,r.depth])if(b)this.discard(b);
         r.vertex=r.index=r.instances=r.depth=null;
         this.cache.delete(key);key.removeEventListener('dispose',drop)
       };
@@ -200,17 +204,20 @@ export class MeshCache{
   }
   flush(){
     for(const b of this.retire){this.bytes-=b.size;b.destroy()}
-    this.retire.length=0
+    this.retire.length=0;
+    this.recording=false
   }
   uploadLawn(){
     if(this.turfUsed)this.device.queue.writeBuffer(this.lawnBuffer,0,this.turf,0,this.turfUsed)
   }
-  begin(){
+  begin(recording=false){
     this.turfUsed=0;
     const pressure=this.bytes>144*1024*1024;
-    if(++this.clock%30&&!pressure)return;
-    // Streamed cells have dispose events. Also evict long-hidden LODs.
-    for(const r of this.cache.values())if(this.clock-r.used>(pressure?8:180))r.drop()
+    if(++this.clock%30===0||pressure){
+      // Streamed cells have dispose events. Also evict long-hidden LODs.
+      for(const r of this.cache.values())if(this.clock-r.used>(pressure?8:180))r.drop()
+    }
+    this.recording=recording
   }
   destroy(){
     for(const r of this.cache.values())r.drop();
