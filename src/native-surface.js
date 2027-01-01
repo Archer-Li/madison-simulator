@@ -30,6 +30,7 @@ export function classify(material,geometry,object){
      object.name==='Dinghy ripple and contact shade'||
      object.name==='Rain streaks'||(!material.depthWrite&&material.side===1&&u.skyDome&&!a.tint))return {skip:true};
   const kind=(material.userData?.raySurface==='enamel'||material.userData?.terraceEnamel)?24:u.notices?25:object.name==='Hearths'?11:
+    material.userData?.fieldWire?30:
     object.name==='Terrace tree wells and cast iron grates'?29:
     object.name==='Limestone coping and mulched beds'?26:
     object.name==='Granite seating steps and level promenades'?27:u.campusSignals?28:a.spot?15:object.name==='Terrace table and foot contacts'?16:
@@ -457,7 +458,9 @@ fn stoneAt(wall:i32,point:vec2f,base:vec3f)->vec3f {
   let grit=paletteAt(37,point/1.32).rgb-vec3f(.697,.660,.583);
   let age=paletteAt(31,point*.143).g-.5;
   let variation=campusHash(floor(blocks))-.5;
-  let color=select(vec3f(.741,.714,.651),vec3f(.62,.376,.286),brick);
+  // BUFF_BRICK already carries its firing colour in the vertex tint.
+  let color=select(select(vec3f(.741,.714,.651),vec3f(.62,.376,.286),brick),
+                   vec3f(.974),wall== -31);
   let oxide=vec3f(.539,.36,.295);
   let firing=paletteAt(7,point*vec2f(.217,.357)).rgb-vec3f(.624,.337,.251);
   let unlit=select(color,oxide,armory)*base+grit*.25+age*.09+select(vec3f(0.),firing*.28,brick);
@@ -483,6 +486,13 @@ fn gardenLeaf(tile:f32,uv:vec2f)->vec4f{
   return paletteAt(id,uv);
 }
 fn foliageColor(i:Vary,k:i32,id:i32)->vec4f{
+  // Tile 35.25 is a tapered triangle, not a textured bough card.
+  // Use screen coverage for the 18–32 m fade on the single-sample target.
+  if(k==3&&i.tile>35.15&&i.tile<35.4){
+    let fade=1.-smoothstep(18.,32.,distance(i.world,frame.eyeTime.xyz));
+    let green=mix(vec3f(.18,.29,.12),vec3f(.34,.50,.18),i.uv.y);
+    return select(vec4f(0.),vec4f(green,1.),campusHash(floor(i.pos.xy))<fade);
+  }
   if(k==2){
     if(i.tile<.5){return vec4f(1.);}
     let blade=vec2f(i.uv.x,(.054+.887*i.uv.y+4.-i.tile)*.25);
@@ -514,6 +524,8 @@ fn foliageColor(i:Vary,k:i32,id:i32)->vec4f{
 }
 fn castsShadow(uv:vec2f,tile:f32)->bool{
   let k=i32(obj.params.x);
+  // Keep the resting shape in cached cascades, independent of camera fade.
+  if(k==3&&tile>35.15&&tile<35.4){return true;}
   let id=i32(floor(tile+.5));
   if(k==3&&tile>47.5&&tile<69.5&&frame.foliageYear.x>.5){return false;}
   if(k==4){return textureSample(detailSheet,clamped,uv).a>=.316;}
@@ -583,6 +595,27 @@ fn surface(i:Vary,front:bool)->vec4f {
   let point=i.world;
   let delta=select(frame.eyeTime.xyz-point,-point,frame.counts.w==2.);
   let dist=max(.0001,length(delta));
+  if(k==30){
+    // fieldWire uses a transparent ribbon for iron bars, nets and chain link.
+    // Average the wire coverage as its period shrinks below one pixel.
+    var grid=vec2f(i.uv.x+i.uv.y,i.uv.x-i.uv.y)*12.5;
+    var radius=vec2f(.028);
+    var fade=1.-smoothstep(18.,47.,dist);
+    if(id<0){
+      grid=vec2f(i.uv.x*7.,0.);
+      radius=vec2f(.092,0.);
+      fade=1.-smoothstep(32.,76.,dist);
+    }else if(id>0){
+      grid=i.uv*f32(id);
+      radius=vec2f(select(.023,.034,id>15));
+      fade=1.-smoothstep(29.,65.,dist);
+    }
+    let width=max(fwidth(grid),vec2f(.001));
+    let edge=abs(fract(grid+.5)-.5);
+    let line=clamp(.5+(radius-edge)/width,vec2f(0.),min(vec2f(1.),2.*radius/width));
+    let coverage=mix(line,2.*radius,smoothstep(vec2f(.48),vec2f(1.),width));
+    return vec4f(.115,.142,.151,(1.-(1.-coverage.x)*(1.-coverage.y))*fade);
+  }
   let view=delta/dist;
   var n=normalize(i.normal);
   if(dot(n,view)<0.){n=-n;}
@@ -903,6 +936,9 @@ fn surface(i:Vary,front:bool)->vec4f {
       return vec4f(signalFace(-id,uv,select(obj.extra.x,obj.extra.y,(-id)%2==1)),1.);
     }
     if(id==12||id== -13){
+      // Unpainted street slats carry only a tint in the vertex color.
+      // The other grain pattern belongs to a painted surface.
+      if(id==12){color*=mix(paletteAt(12,uv).rgb,vec3f(.807,.543,.33),.71);}
       color*=1.+benchGrain(uv,id== -13)*(1.-smoothstep(11.,38.,dist));
       rough=.56;
     }else if(id== -11||id== -5){rough=.4;metal=.51;}
@@ -941,9 +977,20 @@ fn surface(i:Vary,front:bool)->vec4f {
     let glass=id== -1||(id<= -13&&id>= -15)||id== -26;
     let wall=vec2f(dot(point.xz,vec2f(n.z,-n.x)),point.y);
     if(id== -12&&k==12){
-      // capitals supplies UVs relative to the original 8 by 5 mask.
-      if(textureSample(detailSheet,clamped,uv*vec2f(1.,.4)).a<.28){discard;return vec4f(0.);}
-      glow=color*color*night*vec3f(.071,.066,.129);
+      // The ink is a separate layer. Match inscription's legibility and
+      // atlas gradients without brightening the signboard or shop interior.
+      let dx=dpdx(uv);
+      let dy=dpdy(uv);
+      let span=(abs(dx)+abs(dy))*vec2f(8.,5.);
+      let px=max(span.x,span.y);
+      let scale=.71/max(1.,px*3.);
+      let atlas=vec2f(1.,.4);
+      let mark=textureSampleGrad(detailSheet,clamped,uv*atlas,dx*scale*atlas,dy*scale*atlas).a;
+      if(mark<.28||px>.86){discard;return vec4f(0.);}
+      let glint=saturate(.31+dot(normalize(sunDir+view),n));
+      let ink=color*(.761+.189*glint)*(.911+.089*mark);
+      glow=mix(ink*ink,color*color*vec3f(.071,.066,.129),night);
+      color*=night;
     }
     if(k==12&&id<= -16&&id>= -29&&id!= -26){
       let cell=select(vec2f(f32(-id-14),1.),vec2f(f32(-id-select(22,23,id<= -27)),0.),id<= -22);
@@ -1012,6 +1059,9 @@ fn surface(i:Vary,front:bool)->vec4f {
       }
     }else if(id>=100||(id>=16&&id<=19)){
       let pane=aperture(select(id-16,(id-100)%4,id>=100),i.uv);
+      // Tiles 16–19 are cutout sash panels placed over real walls.
+      // Combined wall tiles (100+) own the masonry outside each opening.
+      if(id<100&&pane.a<0.){discard;return vec4f(0.);}
       if(pane.a>=0.){window=pane.a;color=pane.rgb;map=-1;}
     }
     if(id== -11||id== -5){metal=.68;rough=.37;}
@@ -1050,7 +1100,18 @@ fn surface(i:Vary,front:bool)->vec4f {
         color*=1.-.22*seamMask(proj/vec2f(.91,.46),vec2f(.005));
       }
     }
-    if(id== -4){color*=paletteAt(44,wall.yx/vec2f(1.82,.81)).rgb;}
+    if(id== -4){
+      if(k==12){
+        // Keep the paint under the grain. Project decks on XZ so their
+        // horizontal boards don't collapse to one dark texture sample.
+        let p=select(vec2f(select(point.x,point.z,abs(n.x)>abs(n.z)),point.y),point.xz,abs(n.y)>.75);
+        let oak=paletteAt(44,p.yx/vec2f(1.823,.811)).rgb;
+        let grain=paletteAt(12,p*vec2f(1.57,.18)).rgb;
+        color*=(.616+.426*oak+.293*grain)*(.971+.083*paletteAt(31,p*vec2f(.532,.177)).g);
+      }else{
+        color*=paletteAt(44,wall.yx/vec2f(1.82,.81)).rgb;
+      }
+    }
     if(k==12&&id== -38){
       let flat=abs(n.y)>.99997;
       let axis=normalize(select(vec3f(n.z,0.,-n.x),vec3f(1.,0.,0.),flat));
