@@ -26,12 +26,12 @@ export const TEACHING=buildings.map(([
 export const green={...BAGS_SPOT,id:'alumni-park',name:'Alumni Park',icon:'Gamepad2',
   category:'game',area:'Lakefront Green',radius:2.4,aliases:['Lakefront Green'],
   note:'The cornhole boards sit on Lakefront Green, between the Terrace and Goodspeed Family Pier.'};
-// The sidewalk on West Dayton, looking along the front to the north doors. The
-// game opens Court 7 directly. The rest of the building stays closed.
+// The sidewalk on West Dayton, looking along the front to the north doors. They
+// lead inside, and badminton starts at Court 7 right away.
 export const nick={id:'nick',name:'Nicholas Recreation Center',shortName:'The Nick',icon:'Gamepad2',
-  category:'game',area:'Level 3 · Courts 7 and 8',radius:2.4,x:94,z:683.3,yaw:248,pitch:7,
-  address:'797 W. Dayton Street',aliases:['The Nick','Rec Well','RecWell'],
-  note:'Badminton is on Level 3. The game takes you from the Dayton Street doors straight to Court 7.'};
+  category:'game',area:'West Dayton Street',radius:2.4,x:94,z:683.3,yaw:248,pitch:7,
+  address:'797 W. Dayton Street',aliases:['The Nick','Rec Well','RecWell','Nick Recreation Center','recreation center','gym','SERF','Soderholm Family Aquatic Center','swimming pool','running track','racquetball','weight room'],
+  note:'Walk in from Dayton Street: pool, fitness floors, eight courts and a track on five levels. Badminton is on Court 7.'};
 export { bakke };
 const fixed=new Map([...PLACES,green,nick,bakke,...TEACHING].map(place=>[place.id,place]));
 const roomId=(building,number)=>building.id+'-r'+number.toLowerCase();

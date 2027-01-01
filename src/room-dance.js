@@ -122,8 +122,21 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
     const ankle=ankles[i];
     if(!reduce){
       if(stepping)step(ankle,space&&targets[i],side===dir,t);
-      else{
-        const lift=jntm?.185*Math.max(0,side*hit1)**2:twist?.208*Math.max(0,side*pulse)**2:.144*Math.max(0,side*sin(half))**2;
+      else if(jntm){
+        // Iconic "Tie Shan Kao" one-legged backward heel tuck while opposite foot stays planted;
+        // smoothly blend heel() out as kick rises to avoid any 1-frame snap.
+        const kick=side>0?wB*amount*clamp(.55+.45*hit1):0;
+        const lift=.16*Math.max(0,side*hit1)**2*(1-wB)*(1-kick);
+        if(lift>1e-5)heel(actor,i,shoe,ankle,lift*amount);
+        if(kick>1e-5){
+          const sweep=kick*kick;
+          ankle.y+=.34*kick;
+          ankle.z-=.22*sweep;
+          ankle.x-=.04*sweep;
+          shoe.multiply(turn.makeRotationX(.68*sweep));
+        }
+      }else{
+        const lift=twist?.208*Math.max(0,side*pulse)**2:.144*Math.max(0,side*sin(half))**2;
         heel(actor,i,shoe,ankle,lift*amount)
       }
       shoe.setPosition(ankle)
@@ -156,9 +169,14 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
       // Phase A: crisp low basketball crossover dribble (alternating pumping hand + balance arm)
       const drib=.5+.5*snap(2*phase+side*PI);
       const upA=.26+.36*drib,outA=.40+.18*drib,bendA=1.35+.55*drib,accA=-.30+.18*side*hit1,palmA=.55+.35*drib;
-      // Phase B: "Tie Shan Kao" — lead shoulder drops forward-in, trailing elbow whips high & wide
-      const lead=side*hit1; // +1 on thrust side, -1 on drop side
-      const upB=.68+.46*lead,outB=.52+.24*lead,bendB=1.55+.36*(-lead),accB=-.20+.24*lead,palmB=.45+.35*lead;
+      // Phase B: iconic back-turned "Tie Shan Kao" (one forearm tucked up beside shoulder,
+      // opposite arm tucked tight at waist, sharp shoulder drop + right-leg kick-up)
+      const lead=side*hit1;
+      const upB=side>0?(.44+.22*Math.max(0,hit1)):(.24+.16*Math.max(0,-hit1));
+      const outB=side>0?(.38+.14*Math.max(0,hit1)):(.30+.10*Math.max(0,-hit1));
+      const bendB=side>0?(2.10+.18*Math.max(0,hit1)):(1.62+.18*Math.max(0,-hit1));
+      const accB=side>0?(-.12+.14*lead):(-.22+.10*lead);
+      const palmB=.48+.30*Math.abs(hit1);
       // Phase C: high-elbow wide wing-swing & double-time shoulder shimmy (out strictly < 0.88 for unit-vector swing!)
       const wing=.5+.5*snap(2*phase+side*.45);
       const upC=.92+.68*wing,outC=.66+.20*wing,bendC=1.24+.50*(1-wing),accC=-.14+.16*side*hit2,palmC=.38+.42*wing;

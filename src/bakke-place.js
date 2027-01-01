@@ -12,7 +12,7 @@ export const door=pose(-.94,1.1,0,5);
 // ?inside=bakke&start=bakke-rink and so on. Leaving leads to the front door.
 export const arrivals=Object.entries({
   'bakke-gates':[-1.9,-16.5,358,4],'bakke-rink':[23.6,-6.5,78,2],'bakke-court-1':[-18,-4,282,3],
-  'bakke-court-3':[60.2,-36.4,40,3],'bakke-pool':[29.8,-41.5,310,-3],'bakke-strength':[-14.5,-31.3,20,14],
+  'bakke-court-3':[60.2,-36.4,40,3],'bakke-pool':[29.8,-41.5,310,-3],'bakke-strength':[-16,-30,340,6],
   'bakke-gallery':[-15.2,-27.6,15,-4,1],'bakke-fitness':[-20.9,-41.6,300,2,2],'bakke-turf':[-37.5,-8.5,62,7,2],
   'bakke-halo':[-27.15,-15.6,0,6,2],'bakke-climbing':[-44.6,-38.2,263,10,2],'bakke-court-5':[20.6,-35.2,40,3,2],
   'bakke-track':[3.2,-60.5,215,-2,3],'bakke-orbit':[-27.15,-15.6,0,4,3],'bakke-lake':[9,-68.6,335,-3,3]
