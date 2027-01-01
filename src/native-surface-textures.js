@@ -141,10 +141,10 @@ export async function createSurface(device,game,pond={view:null}){
   function bindOutlook(m,kind,u){
     // The lighting switch replaces and disposes both the sky and crown
     // textures. Never reuse a group that still refers to the previous sky.
-    const sky=kind===80,tree=kind===82||kind===84;
+    const gym=kind===88,sky=kind===80,tree=kind===82||kind===84;
     const image=sheet(tree?(u.boughs??u.crowns).value:u.specimens?.value);
-    const survey=sheet((sky?u.bank:u.shadowSheet??u.planeShade)?.value);
-    const panorama=sky?sheet(u.panorama?.value):neutral;
+    const survey=sheet((gym?u.canopy:sky?u.bank:u.shadowSheet??u.planeShade)?.value);
+    const panorama=gym?sheet(u.skyDome?.value):sky?sheet(u.panorama?.value):neutral;
     let state=outlooks.get(m);
     if(!state){
       state={};outlooks.set(m,state);
@@ -165,7 +165,7 @@ export async function createSurface(device,game,pond={view:null}){
     if(image!==state.image||survey!==state.survey||panorama!==state.panorama){
       const entries=defaults.slice();
       if(state.grid)entries[entries.findIndex(e=>e.binding===11)]={binding:11,resource:state.grid};
-      const maps=[image,survey,panorama,neutral,neutral,neutral];
+      const maps=[image,survey,panorama,neutral,gym?sheet(u.probes.value):neutral,neutral];
       maps.forEach((resource,i)=>entries.push({binding:i+5,resource}));
       Object.assign(state,{image,survey,panorama,group:device.createBindGroup({layout,entries})})
     }
@@ -174,6 +174,10 @@ export async function createSurface(device,game,pond={view:null}){
   function forMaterial(m){
     const u=m.uniforms;
     if(u?.ride)return traffic(u);
+    if(u?.pantry){
+      const image=u.pantry.value;
+      return cache.get(image)??bind(image,null,u.swatch.value)
+    }
     const grid=u?.sodHeights?.value;
     if(grid&&(grid!==survey||grid.version!==revision)){
       queue.writeTexture({texture:lawn},grid.image.data,{bytesPerRow:24*16},[24,24]);

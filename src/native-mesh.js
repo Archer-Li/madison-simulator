@@ -41,7 +41,14 @@ function pack(g){
     bits[k+7]=half(layer(a,i));
     // Use spare half components. Keep the original byte so the clustered
     // window light and the visible pane share exactly the same schedule.
-    if(a.opening){
+    if(a.enclosure){
+      // Keep the integer portion gate separate. Beyond 2048 a half
+      // cannot distinguish consecutive ingredient indices in one tray.
+      const tile=a.tile.getX(i);
+      bits[k+3]=half(a.enclosure.getX(i));
+      bits[k+7]=half(tile%512);
+      bits[k+11]=half(Math.floor(tile/512))
+    }else if(a.opening){
       bits[k+3]=half(a.opening.array[4*i+2]);
       bits[k+11]=half(a.opening.array[4*i+3]*(a.opening.array[4*i+1]?1:-1))
     }

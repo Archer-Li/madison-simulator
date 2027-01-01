@@ -51,7 +51,7 @@ export async function pipelines(d,game,format){
           {shaderLocation:1,offset:12,format:'float16x4'}]},vertexBuffers[1]]:
         label==='Position casters'?[{arrayStride:12,attributes:[vertexBuffers[0].attributes[0]]},vertexBuffers[1]]:vertexBuffers},
       depthStencil:{format:'depth24plus',depthWriteEnabled:write,depthCompare:compare},
-      fragment:{module,entryPoint:fragment||'solidCaster',constants:cover?{...constants,coverEdges:true}:constants,targets:depthOnly?[{format:'r8unorm'}]:[{format:'rgba16float',blend}]}})
+      fragment:vertex==='snackDepth'?undefined:{module,entryPoint:fragment||'solidCaster',constants:cover?{...constants,coverEdges:true}:constants,targets:depthOnly?[{format:'r8unorm'}]:[{format:'rgba16float',blend}]}})
   }
   const main=make(surface.layout,lighting);
   async function eye(count){
@@ -74,8 +74,8 @@ export async function pipelines(d,game,format){
     ]);
     return {opaque,transparent,skyPass,spray,details,waterfront,specialized}
   }
-  const [base,clear,shadow,lean,leaves,cutLean,post,weather,lake,contact,classify]=await Promise.all([
-    eye(1),
+  const [base,snackDepth,clear,shadow,lean,leaves,cutLean,post,weather,lake,contact,classify]=await Promise.all([
+    eye(1),pipeline('Meal shadow',make(),'snackDepth'),
     pipeline('Clear cascade',make(),'triangle',null,'always'),
     pipeline('Casters',make(),'shadow'),pipeline('Position casters',make(),'shadow'),
     pipeline('Cutout casters',make(surface.layout),'cutFull','cut'),
@@ -106,12 +106,13 @@ export async function pipelines(d,game,format){
     const pass=encoder.beginComputePass({label:'Cluster lists',timestampWrites:timer?.pass('cluster')});
     pass.setPipeline(classify);pass.setBindGroup(0,masks);pass.dispatchWorkgroups(16*12*12*6/64);pass.end()
   }
-  function receivers(atlas,casters){
+  function receivers(atlas,casters,localDepth){
+    const inputs=localDepth?[localDepth,...fields.inputs.slice(1)]:fields.inputs;
     return d.createBindGroup({layout:lighting,
-      entries:[atlas,sampler,{buffer:lights},{buffer:bins},...fields.inputs,casters].map((resource,binding)=>({binding,resource}))})
+      entries:[atlas,sampler,{buffer:lights},{buffer:bins},...inputs,casters].map((resource,binding)=>({binding,resource}))})
   }
   const rayReceiver=()=>pipeline('Ray receivers',main,'rayReceiverVertex','rayReceiver');
-  return {layout,fields,contact,lake,rayReceiver,clear,shadow,lean,leaves,cutLean,sky,surface,post,weather,cluster,receivers,
+  return {layout,fields,snackDepth,contact,lake,rayReceiver,clear,shadow,lean,leaves,cutLean,sky,surface,post,weather,cluster,receivers,
     ...base,get high(){return high},prepareHigh,
     destroy(){
       for(const r of [contact,lake,base.details,base.spray,fields,lights,bins,view,sky,surface,post,weather,

@@ -1,3 +1,4 @@
+import {snackWGSL} from './native-snack.js';
 import {riderWGSL} from './native-rider.js';
 import {machineWGSL} from './native-machine.js';
 import {contactWGSL} from './native-contact.js';
@@ -45,9 +46,11 @@ export function classify(material,geometry,object){
   // These have their own depth and blend state. The draw list still sorts
   // reflection and lamp cards by material.transparent.
   const outlook=object.name==='Opal light'?87:outlookKinds.get(material.name);
-  if(outlook)return {kind:outlook,extra:[u.late?.value||0,+!!u.panorama?.value,u.seconds?.value||0,0]};
+  if(outlook)return {kind:outlook,extra:[u.late?.value||0,+!!(u.panorama??u.skyDome)?.value,u.seconds?.value||0,0]};
   const waterfront=waterfrontKind(material,a,object);
   if(waterfront)return {kind:waterfront,waterfront:true,transparent:material.transparent};
+  if(u.pantry)return {kind:64,transparent:material.transparent};
+  if(u.hot&&u.source&&u.progress)return {kind:65,transparent:true};
   if(u.moves)return {kind:62,transparent:material.transparent};
   if(object.userData?.motoShadow)return {kind:63,transparent:true};
   if(u.bodies)return {kind:a.who?61:60,transparent:true};
@@ -83,7 +86,7 @@ export function classify(material,geometry,object){
   }else if(kind===11){
     x=u.illumination?2:u.wool?0:1;
     y=u.late?.value||0;
-    z=object.name==='Hearths'?3:material.transparent?1:material.name==='Armory outlook'?2:0
+    z=object.name==='Hearths'?3:material.transparent?1:0
   }else if(kind===28){
     const phases=u.campusSignals.value
     return {kind,extra:[phases.x,phases.z,phases.y,phases.w],transparent:material.transparent}
@@ -110,6 +113,7 @@ ${architectureWGSL}
 ${streetWGSL}
 ${vehicleWGSL}
 ${riderWGSL}
+${snackWGSL}
 ${trafficWGSL}
 ${visitorWGSL}
 ${contactWGSL}
@@ -700,6 +704,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   let point=i.world;
   let delta=select(frame.eyeTime.xyz-point,-point,frame.counts.w==2.);
   let dist=max(.0001,length(delta));
+  if(k==65){return wispFinish(i);}
   if(k==63){return bikeContact(i);}
   if(k==60||k==61){return visitorContact(i,k==61);}
   if(k==30){
@@ -726,6 +731,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   let view=delta/dist;
   var n=normalize(i.normal);
   if(dot(n,view)<0.){n=-n;}
+  if(k==64){return snackFinish(i,id,n,view,front);}
   if(k==62){return machineFinish(i,id,n,view);}
   let sunDir=frame.dir.xyz;
   let cloud=frame.climate.x;

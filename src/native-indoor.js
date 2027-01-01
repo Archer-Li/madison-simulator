@@ -7,13 +7,7 @@ const roomAxes=({angle,origin,floor})=>
 
 // Probe origins, clip boxes and cells in the corresponding six-room bakes.
 // Use the original room axes for lookups, independent of the outdoor sun.
-export const indoorWGSL=`
-@group(1) @binding(6) var roomLight:texture_2d<f32>;
-@group(1) @binding(7) var roomSun:texture_2d<f32>;
-@group(1) @binding(8) var roomPrint:texture_2d<f32>;
-@group(1) @binding(9) var roomProbe:texture_2d<f32>;
-@group(1) @binding(10) var roomFabric:texture_2d<f32>;
-
+export const roomProbeWGSL=`
 struct RoomBox { origin:vec3f, lo:vec3f, hi:vec3f, cell:vec2f }
 fn roomBox(room:i32,p:vec3f)->RoomBox{
   if(room==0){
@@ -69,6 +63,15 @@ fn roomReflection(room:i32,p:vec3f,r:vec3f,lod:f32)->vec3f{
   }
   return c*c*8.;
 }
+`;
+export const indoorWGSL=`
+@group(1) @binding(6) var roomLight:texture_2d<f32>;
+@group(1) @binding(7) var roomSun:texture_2d<f32>;
+@group(1) @binding(8) var roomPrint:texture_2d<f32>;
+@group(1) @binding(9) var roomProbe:texture_2d<f32>;
+@group(1) @binding(10) var roomFabric:texture_2d<f32>;
+
+${roomProbeWGSL}
 fn specimen(q:vec2f,cell:vec2f)->vec3f{
   let s=vec2f(.25,.5);
   let uv=(cell+vec2f(.0078125)+fract(q)*.984375)*s;
@@ -154,10 +157,6 @@ fn interior(i:Vary)->vec3f{
   if(obj.extra.z==1.){
     if(room==0 && i.tint.r<.246){return i.tint*i.tint*.37;}
     return roomReflection(room,p,reflection,1.15)*mix(vec3f(1.),i.tint,.23)+vec3f(.011,.015,.018);
-  }
-  if(obj.extra.z==2.){
-    let sky=mix(vec3f(.17,.199,.15),vec3f(.74,.82,.96),smoothstep(-.21,.12,-v.y));
-    return mix(sky,roomReflection(room,p,reflection,1.09),.076+.284*grazing);
   }
   let k=i32(round(i.tile*255.));
   let uv=i.uv;

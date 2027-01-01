@@ -33,7 +33,7 @@ try{
   await page.goto(server.resolvedUrls.local[0]+'?start=terrace&mode=walk&renderer=webgpu&quality=high&light=morning&weather=clear&season=fall&rt=off',{timeout:120000});
   await page.waitForFunction(()=>window.tour?.game,null,{timeout:120000});
   console.log('Started WebGPU test');
-  const report=await page.evaluate(async()=>{
+  const report=await page.evaluate(async coverage=>{
     const {game:g,settings}=tour, r=g.native;
     function check(ok,msg){if(!ok)throw Error(msg)}
     check(r&&g.renderer===r&&g.canvas.dataset.backend==='native','WebGPU unavailable');
@@ -75,17 +75,18 @@ try{
     check(t.taps===30&&lens[2]>.02,'The two focus points produced the same image: '+lens);
     const last=r.frames;
     samples.length=0;
-    const software=g.software;
+    const {software,compact}=g;
+    // Isolate the four photo exposures from optional 4× pipeline compilation.
+    g.compact=true;
     g.software=false;
     shoot(.573,true);
-    g.software=software;
+    g.software=software;g.compact=compact;
     const capture=samples.slice();
     console.log('Temporal test exposures',r.frames-last);
     check(t.taps===52&&r.frames===last+4&&t.frames===0,'Missing four shutter samples');
     check(capture.every(([x,y,w],i)=>w===-i/(1+i))&&new Set(capture.map(([x,y])=>x+','+y)).size===4,'Bad shutter positions');
-    if(process.env.COVERAGE){
+    if(coverage){
       // Exercise the hardware-only attachment path even on a software adapter.
-      const compact=g.compact;
       await r.p.prepareHigh();
       g.software=g.compact=false;
       r.setSize(384,224);
@@ -98,7 +99,7 @@ try{
     check(!t.active&&t.mix.value===0&&!t.buffers,'Performance retained history');
     await r.device.queue.onSubmittedWorkDone();
     return {motion,lens,capture,gl:window.glRequests,errors:r.errors}
-  });
+  },process.env.COVERAGE==='1');
   console.log(report);
   assert.deepEqual(errors,[]);
   assert.deepEqual(report.errors,[]);

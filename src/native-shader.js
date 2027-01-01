@@ -228,6 +228,8 @@ fn sceneVertex(v:Vertex)->Vary{
   if(kind==3.&&v.coat.w>47.5&&v.coat.w<69.5&&frame.foliageYear.x>.5){
     var absent:Vary;absent.pos=vec4f(2.,2.,2.,1.);return absent;
   }
+  if(kind==64.){return snackVertex(v,false);}
+  if(kind==65.){return wispVertex(v);}
   var m=obj.model;
   if(obj.fade.w>0.){m=m*mat4x4f(v.x,v.y,v.z,v.t);}
   if(surfaceKind<0&&kind==8.&&obj.fade.y>0.){return visitorVertex(v,m);}

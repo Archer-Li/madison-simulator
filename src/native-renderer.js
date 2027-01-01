@@ -1,3 +1,4 @@
+import {snackMap,writeSnack} from './native-snack.js';
 import {writeRider} from './native-rider.js';
 import {writeMachine} from './native-machine.js';
 import {writeVisitor} from './native-visitors.js';
@@ -105,6 +106,7 @@ class NativeRenderer{
   // The cascade scheduler requests a scissored clear. WebGPU loadOp acts
   // on the entire attachment, so clear each dirty rectangle by drawing it.
   clear(){this.clearTile=true}
+  createSnackShadow(size){return snackMap(this,size,capacity)}
   clearDepth(){this.overlay=true}
   cockpitDepth(){
     if(!this.overlayDepth){
@@ -191,7 +193,7 @@ class NativeRenderer{
   }
   draw(pass,list,scene,cam,view,shadow,receiver=null,eye=this.p){
     const {p,cache}=this;
-    let pipeline,last;
+    let pipeline,last,lighting;
     for(const item of list){
       const {o,g,m,first,count}=item,a=g.attributes;
       let instances=item.instances,start=0,packed=false;
@@ -216,7 +218,11 @@ class NativeRenderer{
       const next=receiver??waterside??(shadow?(cut?(mesh.vertex?p.leaves:p.cutLean):mesh.vertex?p.shadow:p.lean):info.transparent?eye.transparent:a.jointIds?eye.opaque:eye.specialized[info.kind]??eye.opaque);
       if(next!==pipeline){
         pipeline=next;pass.setPipeline(next);last=null;
-        if(!shadow)pass.setBindGroup(2,this.receiver)
+        lighting=null
+      }
+      if(!shadow){
+        const lights=info.kind===64?m.uniforms.snackMap.value?.receiver??this.receiver:this.receiver;
+        if(lights!==lighting){pass.setBindGroup(2,lights);lighting=lights}
       }
       const idx=this.count++,page=this.page(Math.floor(idx/capacity)),data=page.data,k=idx%capacity*64;
       o.matrixWorld.toArray(data,k);
@@ -225,6 +231,7 @@ class NativeRenderer{
         data.set([c?.r??1,c?.g??1,c?.b??1,m.opacity??1],k+16);
         data.set([info.kind,a.tile||a.coat?1:0,a.tint||a.color||a.coat?1:0,a.normal?1:0],k+20);
         data.set(info.extra||[0,0,0,0],k+24);data[k+28]=info.kind===28||info.kind===7?0:info.extra?.[3]||0;
+        if((info.kind===64||info.kind===65)&&!writeSnack(this,data,k,m))continue;
         if(info.kind===7&&!writeRider(this,data,k,m.uniforms))continue;
         if(info.kind===9)writeTraffic(data,k+32,m.uniforms);
         const rig=a.jointIds?m.uniforms?.skin?.value:a.joint&&info.kind===14?m.uniforms?.pose?.value:

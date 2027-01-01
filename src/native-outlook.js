@@ -1,3 +1,4 @@
+import {gymViewWGSL} from './native-gym-view.js';
 import {frameWGSL} from './native-shader.js';
 import {enamelWGSL} from './native-architecture.js';
 import {vertexBuffers} from './native-mesh.js';
@@ -9,7 +10,8 @@ import * as union from './rathskeller-plan.js';
 export const outlookKinds=new Map([
   ['Mendota through glass',80],['Terrace through windows',81],
   ['Maples through glass',82],['View along Park Street',83],
-  ['Window foliage',84],['Lake Mendota keelboats',85],['Reflected sails',86]
+  ['Window foliage',84],['Lake Mendota keelboats',85],['Reflected sails',86],
+  ['Armory outlook',88]
 ]);
 export function outlookTable(kind,u){
   if(kind===82||kind===84){
@@ -35,13 +37,14 @@ export async function createOutlook(device,layout,alpha,count){
     fragment:{module,entryPoint:fragment,targets:[{format:'rgba16float',blend}]},
     depthStencil:{format:'depth24plus',depthCompare:'less-equal',depthWriteEnabled}
   });
-  const [horizon,grounds,trees,sails,reflections,lamps]=await Promise.all([
+  const [horizon,grounds,trees,sails,reflections,lamps,gym]=await Promise.all([
     pipeline('skyVertex','horizon',false),pipeline('landVertex','grounds',true),
     pipeline('treeVertex','leaves',true),pipeline('sailVertex','sails',true),
     pipeline('sailVertex','reflections',false,alpha),pipeline('glowVertex','lamps',false,
-      {color:{srcFactor:'one',dstFactor:'one'},alpha:alpha.alpha})
+      {color:{srcFactor:'one',dstFactor:'one'},alpha:alpha.alpha}),
+    pipeline('landVertex','armoryWindows',true)
   ]);
-  return {80:horizon,81:grounds,82:trees,83:grounds,84:trees,85:sails,86:reflections,87:lamps}
+  return {80:horizon,81:grounds,82:trees,83:grounds,84:trees,85:sails,86:reflections,87:lamps,88:gym}
 }
 
 const axes=({origin,floor,angle})=>
@@ -296,6 +299,7 @@ fn face(axis:vec3f,v:vec3f)->vec3f{return normalize(select(axis,-axis,dot(axis,v
 @vertex fn landVertex(v:Vertex)->View{
   return View(project(v.p),v.p,v.uv,v.coat,v.n,v.hinge);
 }
+${gymViewWGSL}
 fn paletteAt(id:i32,uv:vec2f)->vec4f{return textureSample(palette,repeating,uv,id);}
 ${enamelWGSL}
 fn facing(p:vec3f,a:vec2f,b:vec2f,top:f32)->f32{
