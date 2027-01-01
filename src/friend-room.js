@@ -188,6 +188,24 @@ export class FriendRoom{
     }
     this.routeVoice(this.read())
   }
+  // Atomically apply audio track + mic/PA routing policy in a single routeVoice pass
+  // so no peer ever receives an improper transient track assignment.
+  setAudioRoute({track=null,micActive=false,radioMode='',radioRange=0}={}){
+    const nextMode=radioMode==='hotdog'||radioMode==='car'||radioMode==='moto'?radioMode:'';
+    const nextRange=nextMode&&Number.isFinite(radioRange)&&radioRange>0?radioRange:0;
+    const modeChanged=nextMode!==this.radioMode;
+    this.micActive=!!micActive;
+    this.radioMode=nextMode;
+    this.radioRange=nextRange;
+    this.localAudioTrack=track||null;
+    if(this.localAudioTrack&&!this.direct)this.enableDirect();
+    if(modeChanged){
+      for(const link of this.connections.values()){
+        link.sendTeam({team:'radio',m:this.radioMode})
+      }
+    }
+    this.routeVoice(this.localAudioTrack?this.read():null)
+  }
   // Use the latest reported position, not the delayed avatar interpolation.
   // Stationary direct peers send a heartbeat every 950 ms. Fail closed on
   // missed updates, reconnects and unlocated peers, keeping pose links alive.
@@ -265,6 +283,8 @@ export class FriendRoom{
     }else if(this.teamMembers.size>=2){
       link.sendTeam({team:'scope',s:this.voiceScope})
     }
+    // Always sync current radio mode (including off) on link open/reconnect so late joiners apply radioMix.
+    link.sendTeam({team:'radio',m:this.radioMode})
   }
   sendTeamInvite(targetId){
     const id=String(targetId);

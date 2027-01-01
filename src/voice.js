@@ -591,26 +591,37 @@ export class VoiceController{
       }else{
         this.radioRtcGate.gain.setTargetAtTime(1,ctx.currentTime,0.015)
       }
-      if(this.room.localAudioTrack&&this.room.localAudioTrack!==this.radioRtcTrack){
-        this.room.setLocalAudioTrack?.(null)
-      }
-      this.room.setMicActive?.(false);
-      this.room.setRadioState?.(this.radioMode,this.radioRange);
-      if(this.radioRtcTrack&&this.room.localAudioTrack!==this.radioRtcTrack){
-        this.room.setLocalAudioTrack?.(this.radioRtcTrack)
+      if(this.room.setAudioRoute){
+        this.room.setAudioRoute({
+          track:this.radioRtcTrack||null,
+          micActive:false,
+          radioMode:this.radioMode,
+          radioRange:this.radioRange
+        })
+      }else{
+        this.room.setLocalAudioTrack?.(null);
+        this.room.setMicActive?.(false);
+        this.room.setRadioState?.(this.radioMode,this.radioRange);
+        if(this.radioRtcTrack)this.room.setLocalAudioTrack?.(this.radioRtcTrack)
       }
     }else{
       if(this.radioRtcGate&&ctx&&ctx.state!=='closed'){
         this.radioRtcGate.gain.setTargetAtTime(0,ctx.currentTime,0.015)
       }
-      this.room.setRadioState?.('',0);
       const micTrack=micOpen?(this.rtcTrack||this.micTrack):null;
-      if(micTrack){
-        if(this.room.localAudioTrack!==micTrack)this.room.setLocalAudioTrack?.(micTrack)
-      }else if(this.room.localAudioTrack===this.radioRtcTrack){
-        this.room.setLocalAudioTrack?.(null)
+      if(this.room.setAudioRoute){
+        this.room.setAudioRoute({
+          track:micTrack,
+          micActive:micOpen,
+          radioMode:'',
+          radioRange:0
+        })
+      }else{
+        this.room.setLocalAudioTrack?.(null);
+        this.room.setRadioState?.('',0);
+        this.room.setMicActive?.(micOpen);
+        if(micTrack)this.room.setLocalAudioTrack?.(micTrack)
       }
-      this.room.setMicActive?.(micOpen)
     }
   }
   async startRadioCapture(ctx){
@@ -773,9 +784,6 @@ export class VoiceController{
         this.mode='open';
         this.micUnavailable=false;
         this.deafened=false;
-        if(!targetRoom.public){
-          targetRoom.setLocalAudioTrack?.(this.rtcTrack||this.micTrack);
-        }
         this.toast(this.micOnToast,2800,'Mic');
       }else{
         this.mode='listen';

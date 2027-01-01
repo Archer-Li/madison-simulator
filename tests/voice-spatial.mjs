@@ -669,6 +669,96 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
     fvc.dispose();
   }
 
+  // 9b-ii. PA-first ordering via real await setMode('open'), PA off, deafen, and late-join flushPeerTeam.
+  {
+    const realNav=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+    const micRawTrack={id:'mic-raw',enabled:true,stop(){}};
+    const micRtcTrack={id:'mic-rtc',enabled:true,stop(){}};
+    const radioRtcTrack={id:'radio-rtc',enabled:true,stop(){}};
+    let destIdx=0;
+    const mockCtx={
+      state:'running',currentTime:1,destination:{},listener:{},
+      createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v}},connect(){},disconnect(){}}},
+      createMediaStreamDestination(){
+        const t=destIdx++===0?radioRtcTrack:micRtcTrack;
+        return {stream:{getAudioTracks(){return [t]},getTracks(){return [t]}}};
+      },
+      createAnalyser(){return {fftSize:1024,connect(){},disconnect(){},getFloatTimeDomainData(){}}},
+      createMediaStreamSource(){return {connect(){},disconnect(){}}},
+    };
+    Object.defineProperty(globalThis,'navigator',{
+      configurable:true,
+      value:{mediaDevices:{async getUserMedia(){return {getAudioTracks(){return [micRawTrack]},getTracks(){return [micRawTrack]}}}}}
+    });
+    try{
+      const friend=new FriendRoom({
+        code:'23456789ABCDEFGH',endpoint:'http://127.0.0.1',
+        read:()=>({state:{x:0,z:0,foot:0,yaw:0,mode:'car'},interior:0}),change(){}
+      });
+      friend.id='peerA';friend.status='live';
+      friend.teamId='t1';friend.teamMembers=new Set(['peerA','peerB']);friend.voiceScope='team';
+      const now=performance.now();
+      const makePeer=x=>({motion:{samples:[{x,z:0,y:0,interior:0,mode:'walk'}]},voiceAt:now});
+      friend.peers.set('peerB',makePeer(90));
+      friend.peers.set('peerC',makePeer(2));
+      const logB=[],logC=[],teamSent=[];
+      const linkB={open:true,localTrack:null,setAudioTrack(t){this.localTrack=t;logB.push(t)},sendTeam(m){teamSent.push(['B',m])}};
+      const linkC={open:true,localTrack:null,setAudioTrack(t){this.localTrack=t;logC.push(t)},sendTeam(m){teamSent.push(['C',m])}};
+      friend.connections.set('peerB',linkB);
+      friend.connections.set('peerC',linkC);
+
+      const fvc=new VoiceController({audio:{ctx:mockCtx,enabled:true}});
+      fvc.attach(friend);
+      const radioNode={connect(){},disconnect(){}};
+
+      // Start with 5 m PA enabled in listen mode (no mic yet).
+      fvc.setRadioSource({node:radioNode,active:true,mode:'car',range:5});
+      assert.equal(linkC.localTrack,radioRtcTrack);
+      assert.equal(linkB.localTrack,null);
+
+      // (1) Switch PA off with no mic: B must NEVER receive radioRtcTrack.
+      logB.length=0;logC.length=0;
+      fvc.setRadioSource({node:radioNode,active:false,mode:'car',range:5});
+      assert.deepEqual(logB,[],'turning PA off with no mic must never touch distant B');
+      assert.deepEqual(logC,[null],'turning PA off clears C cleanly');
+
+      // (2) Re-enable PA, then deafen with no mic: B must NEVER receive radioRtcTrack.
+      fvc.setRadioSource({node:radioNode,active:true,mode:'car',range:5});
+      logB.length=0;logC.length=0;
+      fvc.setDeafened(true);
+      assert.deepEqual(logB,[],'deafening with PA on must never route radio to distant B');
+      assert.deepEqual(logC,[null],'deafening clears C cleanly');
+      fvc.setDeafened(false);
+      assert.equal(linkC.localTrack,radioRtcTrack);
+
+      // (3) First await fvc.setMode('open') while PA is active: C must NEVER receive micRtcTrack or micRawTrack!
+      logB.length=0;logC.length=0;
+      assert.equal(await fvc.setMode('open'),true);
+      assert.equal(linkB.localTrack,micRtcTrack,'teammate B gets mic track');
+      assert.equal(linkC.localTrack,null,'outsider C gets null');
+      assert.ok(!logC.includes(micRtcTrack)&&!logC.includes(micRawTrack),
+        'outsider C must NEVER receive mic track during PA->open transition');
+      assert.ok(!logB.includes(radioRtcTrack),'distant B must NEVER receive radio track during PA->open transition');
+
+      // (4) Late join flushPeerTeam sends current radio mode (both active hotdog and off).
+      fvc.mode='listen';fvc.syncAudioState();
+      fvc.setRadioSource({node:radioNode,active:true,mode:'hotdog',range:50});
+      teamSent.length=0;
+      friend.flushPeerTeam('peerC');
+      assert.ok(teamSent.some(([to,m])=>to==='C'&&m.team==='radio'&&m.m==='hotdog'),
+        'flushPeerTeam must send active radio mode to late joiner');
+      fvc.setRadioSource({node:radioNode,active:false,mode:'hotdog',range:50});
+      teamSent.length=0;
+      friend.flushPeerTeam('peerC');
+      assert.ok(teamSent.some(([to,m])=>to==='C'&&m.team==='radio'&&m.m===''),
+        'flushPeerTeam must send off radio mode on reconnect');
+      fvc.dispose();
+    }finally{
+      if(realNav)Object.defineProperty(globalThis,'navigator',realNav);
+      else delete globalThis.navigator;
+    }
+  }
+
   // 9c. Public Campus PA capture starts cleanly, handles stale async completions, and supports stop/restart.
   {
     const sent=[];
