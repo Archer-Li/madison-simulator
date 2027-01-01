@@ -2,8 +2,11 @@
 // lazy creation only for occupied seats, local character wear() support,
 // remote peer character sync, first-person local-seat hiding, and clean disposal.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
 import {HotdogVehicle,HOTDOG_SEATS} from '../src/hotdog-vehicle.js';
+import {decodeVisitors} from '../src/visitor-library.js';
 
 const mockLight={
   u:{
@@ -85,4 +88,53 @@ assert.equal(hd.riders[4].visible,false,'unused seat 4 stays hidden');
 // 4. Clean disposal does not throw and resets visible state.
 hd.dispose();
 assert.equal(hd.riders.every(r=>r.visible===false),true,'dispose resets visible flag');
+
+// 5. With real visitor assets, first mesh creation and character swap keep
+//    rider.visible and rider.mesh.visible in sync (and frustumCulled disabled),
+//    and passenger forearms stay clear of the captain's chair armrests.
+const packed=readFileSync(new URL('../public/world/visitors.gz',import.meta.url));
+const raw=gunzipSync(packed);
+const visitors=decodeVisitors(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));
+const loadedLight={
+  u:{
+    ...mockLight.u,
+    hemi:{value:new T.Color(.4,.4,.4)},
+    sky:{value:new T.Color(.5,.6,.8)},
+    ground:{value:new T.Color(.3,.3,.3)},
+    sunDir:{value:new T.Vector3(0,1,0)},
+  },
+  visitors,
+};
+const hdLoaded=new HotdogVehicle(scene,mockWorld,loadedLight);
+hdLoaded.wear('m06');
+player.hotdogSeat=0;
+player.hotdogView='third';
+hdLoaded.update(player,.05,false,[remotePassA],null);
+assert.equal(hdLoaded.driver.visible,true,'driver.visible stays true after initial mesh creation');
+assert.equal(hdLoaded.driver.mesh?.visible,true,'driver.mesh.visible is true');
+assert.equal(hdLoaded.driver.mesh?.frustumCulled,false,'driver mesh disables frustum culling');
+hdLoaded.wear('f09');
+hdLoaded.update(player,.05,false,[remotePassA],null);
+assert.equal(hdLoaded.driver.characterId,'f09','driver swaps character cleanly');
+assert.equal(hdLoaded.driver.visible,true,'driver.visible stays true after character swap');
+assert.equal(hdLoaded.driver.mesh?.visible,true,'driver.mesh.visible stays true after character swap');
+
+// Verify passenger forearms (elbow & wrist) clear the lowered armrest (top y=1.276,
+// inner x=±0.209) and headrest front face (sz + 0.24) stays behind neck for f09/m06/f04.
+for(const ch of ['f09','m06','f04']){
+  const r=hdLoaded.riders[1];
+  r.update(true,ch,0,0,false);
+  const [sx,,sz]=r.seatPos;
+  const {asset,pose}=r.visitor;
+  const neck=new T.Vector3(...asset.joints.Head).applyMatrix4(pose[2]);
+  assert(neck.z<sz+.22,`headrest front (${(sz+.24).toFixed(3)}) must stay behind ${ch} neck (${neck.z.toFixed(3)})`);
+  for(const side of ['R','L']){
+    const idx=side==='R'?7:12;
+    const elbowPt=new T.Vector3(...asset.joints[side+' Forearm']).applyMatrix4(pose[idx]);
+    const wristPt=new T.Vector3(...asset.joints[side+' Hand']).applyMatrix4(pose[idx]);
+    assert(Math.min(elbowPt.y,wristPt.y)>1.285,`${ch} ${side} forearm must stay above armrest top`);
+    assert(Math.max(Math.abs(elbowPt.x-sx),Math.abs(wristPt.x-sx))<.205,`${ch} ${side} forearm must stay inboard of armrest`);
+  }
+}
+hdLoaded.dispose();
 console.log('hotdog-riders ok');

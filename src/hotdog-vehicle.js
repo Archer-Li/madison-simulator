@@ -80,10 +80,10 @@ function captainsChair(m,sx,yBase,sz){
   for(const j of sides){
     m.tube([sx+j*.19,yBase+.18,sz+.21],[sx+j*.17,yBase+.60,sz+.21],.042,.038,mustardSeat,8,0,0,true);
   }
-  m.cyl(sx,yBase+.64,sz+.24,.15,.10,mustardSeat,12,.11);
-  // Folding yellow armrests with rounded tips
+  m.box(sx,yBase+.68,sz+.27,.22,.12,.06,mustardSeat);
+  // Folding yellow armrests with rounded tips (lowered & widened clear of seated forearms)
   for(const j of sides){
-    m.tube([sx+j*.22,yBase+.27,sz-.05],[sx+j*.22,yBase+.27,sz+.20],.036,.036,mustardSeat,8,0,0,true);
+    m.tube([sx+j*.235,yBase+.19,sz-.05],[sx+j*.235,yBase+.19,sz+.20],.026,.026,mustardSeat,8,0,0,true);
   }
   // Diagonal black seatbelt strap + brushed metal buckle
   m.tube([sx+.12,yBase+.60,sz+.18],[sx-.14,yBase+.16,sz+.16],.017,.017,dark,5);

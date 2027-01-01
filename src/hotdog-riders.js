@@ -82,10 +82,13 @@ export class HotdogRider{
       this.setVisible(false);
       return;
     }
-    this.visible=true;
-    if(!this.ensure(characterId))return;
+    if(!this.ensure(characterId)){
+      this.visible=true;
+      return;
+    }
     const actor=this.visitor;
     const {asset,bind:b,pose:o,shader:{uniforms:u}}=actor;
+    this.visible=true;
     this.mesh.visible=true;
     this.mesh.geometry=far&&asset.distant?asset.distant:asset.geometry;
 
@@ -152,9 +155,9 @@ export class HotdogRider{
         bendJoint(shoulder,wrist,pole,.31,.279,elbow);
         u.grasp.value.setComponent(i,.98);
       }else{
-        grasp.set(sx-sign*.11,1.30,sz-.15);
-        knuckles.set(sign*.25,-.15,-.95).normalize();
-        pole.set(-sign*.28,-.92,.38);
+        grasp.set(sx-sign*.10,1.36,sz-.16);
+        knuckles.set(sign*.22,-.18,-.96).normalize();
+        pole.set(-sign*.16,-.72,.66);
         handFrame(grasp,knuckles,shoulder,sign);
         bendJoint(shoulder,wrist,pole,.31,.279,elbow);
         handFrame(grasp,knuckles,elbow,sign);
