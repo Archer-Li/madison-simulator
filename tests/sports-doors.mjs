@@ -132,6 +132,10 @@ async function check(touch){
   await wait('#field-goal[open]');await hidden('#hud');
   await hit('[data-fg=leave]');await wait('#fieldgoal-near');
   await at(83.2,682,'#badminton-near');await hidden('#fieldgoal-near');
+  // At the doors of the Nick, Enter goes in and L plays.
+  await wait('#door-actions.joint #badminton-near');await fit('#badminton-near','#door');
+  if(touch)await hit('#badminton-near');else await press('l');
+  await wait('#badminton[open]');await page.locator('#badminton [data-bd=leave]:visible').first().click();await wait('#door-actions.joint #door');
   await at(94,683.3,'#badminton-near');
   await fit('#badminton-near');
   if(touch)await hit('#badminton-near');else await press('Enter');

@@ -15,6 +15,7 @@ const create={
   redgym:async options=>(await import('./redgym.js')).createRedGym(options),
   fugu:async options=>(await import('./fugu.js')).createFugu(options),
   bookstore:async options=>(await import('./bookstore.js')).createBookstore(options),
+  nick:async options=>(await import('./nick-room.js')).createNick(options),
   bakke:async options=>(await import('./bakke-room.js')).createBakke(options)
 };
 export class Indoors{
@@ -201,7 +202,10 @@ export class Indoors{
     const {game,state,action:b}=this,room=game.interior;
     const next=this.door();
     this.pool.hidden=!this.nearTable();
-    const joint=Boolean(next&&!room&&!this.counter.hidden);
+    // A building with a game offers it at its doors, and again on its court.
+    const play=(room??next?.site)?.play;
+    this.play=play&&(!room||Math.hypot(state.x-play.x,state.z-play.z)<7&&Math.abs(state.foot-play.y)<1)?play.id:undefined;
+    const joint=Boolean(next&&!room&&(!this.counter.hidden||play));
     const key=next?[next.site.id,next.i,!!room,joint,next.door.to].join('/'):'';
     if(this.key!==key){
       this.key=key;b.hidden=!next;

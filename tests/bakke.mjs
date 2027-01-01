@@ -116,8 +116,11 @@ assert.equal(bakke.note,'The front door is open');
 assert.doesNotMatch(readFileSync(new URL('../src/atlas.js',import.meta.url),'utf8'),/Exterior stop/);
 assert.match(TEACHING[0].note,/Exterior stop$/);
 const directory=new DirectoryIndex();
-for(const query of ['bakke','ice rink','climbing','gym','Shake Smart','Cove Pool','running track','1976 Observatory Drive'])
+for(const query of ['bakke','ice rink','climbing','Shake Smart','Cove Pool','1976 Observatory Drive'])
   assert.equal(directory.search(query)[0]?.place.id,'bakke',query);
+// Both gyms answer to these.
+for(const query of ['gym','running track'])
+  assert.deepEqual(directory.search(query).slice(0,2).map(hit=>hit.place.id).sort(),['bakke','nick'],query);
 
 const file=readFileSync(new URL('../public/inside/bakke.bin',import.meta.url));
 // The file is what a visitor waits for. What one sees at once has its own limit.
