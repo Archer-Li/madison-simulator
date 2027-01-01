@@ -189,11 +189,13 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
   const srvRadio=unpackServerVoiceFrame(srvRadioBuf.buffer);
   assert.equal(srvRadio.senderId,77);
   assert.equal(srvRadio.codec,VOICE_CODEC_RADIO);
-  // Server-stamped VOICE_CODEC_HOTDOG_PA (3) is rejected from clients but accepted from server.
-  assert.equal(packVoiceFrame(1,payload,VOICE_CODEC_HOTDOG_PA),null,'clients must not pack server-stamped hotdog PA codec');
-  const spoofClient=new Uint8Array(radioPkt);spoofClient[3]=VOICE_CODEC_HOTDOG_PA;
-  assert.equal(unpackClientVoiceFrame(spoofClient),null,'client unpack must reject hotdog PA codec');
-  const srvHotdogPaBuf=new Uint8Array(srvRadioBuf);srvHotdogPaBuf[7]=VOICE_CODEC_HOTDOG_PA;
+  // Parked Hot Dog PA codec (VOICE_CODEC_HOTDOG_PA = 3) packs and unpacks explicitly.
+  const parkedClientPkt=packVoiceFrame(0x3456,payload,VOICE_CODEC_HOTDOG_PA);
+  assert.equal(parkedClientPkt.length,VOICE_CLIENT_HEADER+VOICE_FRAME_SAMPLES);
+  assert.equal(unpackClientVoiceFrame(parkedClientPkt).codec,VOICE_CODEC_HOTDOG_PA);
+  const srvHotdogPaBuf=new Uint8Array(4+parkedClientPkt.length);
+  new DataView(srvHotdogPaBuf.buffer).setUint32(0,77,true);
+  srvHotdogPaBuf.set(parkedClientPkt,4);
   const srvHotdogPa=unpackServerVoiceFrame(srvHotdogPaBuf.buffer);
   assert.equal(srvHotdogPa.senderId,77);
   assert.equal(srvHotdogPa.codec,VOICE_CODEC_HOTDOG_PA);
@@ -860,6 +862,39 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
     vc.update({x:160,y:0,z:0,yaw:0,interior:0},new Map(),null,parkedHotdog);
     assert.equal(vc.hotdogRadioActive,false,'listener beyond 50 m of parked Hot Dog PA must not mute jingle');
     vc.dispose();
+
+    // Public Campus parked PA sender gating: older #514 server & non-hotdog parked modes fail closed;
+    // parkedRadioSupported server with parked hotdog sends explicit VOICE_CODEC_HOTDOG_PA (3).
+    {
+      const sent=[];
+      let proc=null;
+      const sCtx={
+        state:'running',currentTime:1,sampleRate:16000,destination:{},listener:{},
+        createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v}},connect(){},disconnect(){}}},
+        createScriptProcessor(){proc={onaudioprocess:null,connect(){},disconnect(){}};return proc}
+      };
+      const rNode={connect(){},disconnect(){}};
+      const pubRoom={public:true,closed:false,voiceSupported:true,radioSupported:true,parkedRadioSupported:false,setVoiceListen(){},sendVoice(p){sent.push(p)}};
+      const svc=new VoiceController({audio:{ctx:sCtx,enabled:true}});
+      svc.attach(pubRoom);
+      // Older #514 server (parkedRadioSupported=false): parked hotdog must NOT capture.
+      svc.setRadioSource({node:rNode,active:true,mode:'hotdog',range:50,pos:{x:100,y:0,z:0}});
+      await new Promise(r=>setTimeout(r,0));
+      assert.equal(svc.radioCaptureNode,null,'older #514 server must not start parked PA capture');
+      // Supported server, but parked car (no authoritative server parked pos): must NOT capture.
+      pubRoom.parkedRadioSupported=true;
+      svc.setRadioSource({node:rNode,active:true,mode:'car',range:5,pos:{x:100,y:0,z:0}});
+      await new Promise(r=>setTimeout(r,0));
+      assert.equal(svc.radioCaptureNode,null,'parked car on Public Campus must not capture');
+      // Supported server + parked hotdog: captures and transmits explicit VOICE_CODEC_HOTDOG_PA (3).
+      svc.setRadioSource({node:rNode,active:true,mode:'hotdog',range:50,pos:{x:100,y:0,z:0}});
+      await new Promise(r=>setTimeout(r,0));
+      assert.ok(svc.radioCaptureNode,'parked hotdog on supported server starts capture');
+      proc.onaudioprocess({inputBuffer:{getChannelData(){return new Float32Array(VOICE_FRAME_SAMPLES).fill(0.2)}}});
+      assert.equal(sent.length,1);
+      assert.equal(unpackClientVoiceFrame(sent[0]).codec,VOICE_CODEC_HOTDOG_PA,'parked hotdog PA sends explicit codec 3');
+      svc.dispose();
+    }
 
     // Friend Room parked Hot Dog PA routes strictly from parked radioPos, NOT walking owner's position.
     const radioTrack={id:'parked-radio',enabled:true,stop(){}};

@@ -567,14 +567,17 @@ export class VoiceController{
     this.syncRadioBroadcast()
   }
   canBroadcastRadio(){
-    return this.active&&this.enabled&&
-      (!this.room.public||this.room.radioSupported===true)&&
-      this.radioActive&&
-      !!this.radioNode&&
-      this.radioRange>0&&
-      !this.deafened&&
-      this.audio?.enabled!==false&&
-      (typeof document==='undefined'||!document.hidden)
+    if(!this.active||!this.enabled||!this.radioActive||!this.radioNode||this.radioRange<=0||
+      this.deafened||this.audio?.enabled===false||(typeof document!=='undefined'&&document.hidden)){
+      return false
+    }
+    if(this.room.public){
+      if(this.room.radioSupported!==true)return false;
+      if(this.radioPos){
+        return this.room.parkedRadioSupported===true&&this.radioMode==='hotdog'
+      }
+    }
+    return true
   }
   syncRadioBroadcast(){
     const tx=this.canBroadcastRadio();
@@ -653,7 +656,8 @@ export class VoiceController{
     const handleFrame=(node,samples)=>{
       if(this.radioCaptureNode!==node||this.room!==room||!this.canBroadcastRadio())return;
       this.radioSeq=(this.radioSeq+1)&0xffff;
-      const packet=packVoiceFrame(this.radioSeq,encodeUlaw(samples),VOICE_CODEC_RADIO);
+      const codec=this.radioPos&&this.radioMode==='hotdog'?VOICE_CODEC_HOTDOG_PA:VOICE_CODEC_RADIO;
+      const packet=packVoiceFrame(this.radioSeq,encodeUlaw(samples),codec);
       if(packet)this.room.sendVoice(packet)
     };
     const ok=await loadWorklet(ctx);

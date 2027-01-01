@@ -54,6 +54,8 @@ export class VehicleRadio{
     this.broadcast=false;
     this.paAvailable=false;
     this.paMicPriority=false;
+    this.parkedSupported='none';
+    this.viewHidden=false;
     this.vehicleMode='';
     this.inVehicle=false;
     this.parked=null;
@@ -167,12 +169,33 @@ export class VehicleRadio{
     }
     this.queue(!!this.track)
   }
-  setPAAvailable(available,micPriority=false){
-    if(this.paAvailable===available&&this.paMicPriority===micPriority)return;
+  canPark(mode){
+    if(this.parkedSupported==='all')return mode==='hotdog'||mode==='car'||mode==='moto';
+    if(this.parkedSupported==='hotdog')return mode==='hotdog';
+    return false
+  }
+  setViewHidden(hidden){
+    const next=!!hidden;
+    if(next===this.viewHidden)return;
+    this.viewHidden=next;
+    if(next){
+      this.open(false);
+      this.button.hidden=true;
+    }else{
+      this.button.hidden=!(this.inVehicle||this.parked);
+    }
+    this.sync()
+  }
+  setPAAvailable(available,micPriority=false,parkedSupported='none'){
+    if(this.paAvailable===available&&this.paMicPriority===micPriority&&this.parkedSupported===parkedSupported)return;
     this.paAvailable=available;
     this.paMicPriority=micPriority;
+    this.parkedSupported=parkedSupported;
+    if(this.parked&&(!available||!this.canPark(this.parked.mode))){
+      this.stopParked();
+      return
+    }
     if(!available&&this.broadcast){
-      if(!this.inVehicle&&this.parked){this.stopParked();return}
       this.broadcast=false;
       this.notifyBroadcast()
     }
@@ -225,7 +248,7 @@ export class VehicleRadio{
         // Re-entered the same parked vehicle: seamlessly resume in-cab playback & PA.
         this.parked=null;
         this.inVehicle=true;
-        this.button.hidden=false;
+        this.button.hidden=this.viewHidden;
         this.notifyBroadcast();
         this.render();
         return
@@ -234,7 +257,7 @@ export class VehicleRadio{
       if(modeChanged){this.broadcast=false;this.parked=null}
       this.vehicleMode=mode;
       this.inVehicle=true;
-      if(!this.button.hidden){
+      if(!this.button.hidden||this.viewHidden){
         if(modeChanged){this.notifyBroadcast();this.render()}
         return
       }
@@ -242,14 +265,15 @@ export class VehicleRadio{
       this.sync();
       return
     }
-    // Exiting a vehicle (or non-vehicle mode): keep playing & broadcasting if PA is active!
-    if(!forceStop&&this.broadcast&&this.on&&this.track&&this.vehicleMode){
+    // Exiting a vehicle (real exit only): keep playing & broadcasting if PA is active and supported.
+    if(!forceStop&&!this.viewHidden&&this.broadcast&&this.on&&this.track&&this.vehicleMode&&
+      this.canPark(this.vehicleMode)&&pos&&Number.isFinite(pos.x)&&Number.isFinite(pos.z)){
       if(!this.parked){
         this.parked={
           mode:this.vehicleMode,
-          x:Number.isFinite(pos?.x)?pos.x:0,
-          y:Number.isFinite(pos?.y)?pos.y:0,
-          z:Number.isFinite(pos?.z)?pos.z:0,
+          x:pos.x,
+          y:Number.isFinite(pos.y)?pos.y:0,
+          z:pos.z,
           interior:0
         };
       }

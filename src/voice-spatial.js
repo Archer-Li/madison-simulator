@@ -169,7 +169,7 @@ export function packVoiceFrame(seq,payload,codec=VOICE_CODEC_ULAW){
   if(!(payload instanceof Uint8Array)||payload.length<VOICE_MIN_PAYLOAD||payload.length>VOICE_MAX_PAYLOAD){
     return null
   }
-  if(codec!==VOICE_CODEC_ULAW&&codec!==VOICE_CODEC_RADIO)return null;
+  if(codec!==VOICE_CODEC_ULAW&&codec!==VOICE_CODEC_RADIO&&codec!==VOICE_CODEC_HOTDOG_PA)return null;
   const out=new Uint8Array(VOICE_CLIENT_HEADER+payload.length);
   out[0]=VOICE_VERSION;
   out[1]=seq&0xff;
@@ -185,7 +185,7 @@ export function unpackClientVoiceFrame(buffer){
     return null
   }
   const version=bytes[0],codec=bytes[3];
-  if(version!==VOICE_VERSION||(codec!==VOICE_CODEC_ULAW&&codec!==VOICE_CODEC_RADIO))return null;
+  if(version!==VOICE_VERSION||(codec!==VOICE_CODEC_ULAW&&codec!==VOICE_CODEC_RADIO&&codec!==VOICE_CODEC_HOTDOG_PA))return null;
   const seq=bytes[1]|(bytes[2]<<8);
   return {version,seq,codec,payload:bytes.subarray(VOICE_CLIENT_HEADER)}
 }

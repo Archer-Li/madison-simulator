@@ -424,7 +424,10 @@ async function joinWorld(){
   })
 }
 function screen(to,{unavailable=false}={}){
-  if(to!=='game'){radio.vehicle(false,null,to==='title');friends?.chat?.close();closeClimateMenu();buckyUI?.hide()}
+  if(to==='title'){radio.vehicle(false,null,true)}
+  else if(to!=='game'){radio.setViewHidden(true)}
+  else{radio.setViewHidden(false)}
+  if(to!=='game'){friends?.chat?.close();closeClimateMenu();buckyUI?.hide()}
   photoSession.reset();
   view=to;title.hidden=to!=='title';hud.hidden=to!=='game';
   $('#photo').hidden=to!=='photo';$('#tools').hidden=to==='photo';
@@ -1252,9 +1255,10 @@ function flightTelemetry(){
 }
 function telemetry(start=false){
   const radioVoice=friends?.voice;
-  radio.setPAAvailable(!!(radioVoice?.supported&&radioVoice.enabled&&!radioVoice.deafened&&
-    radioVoice.room.status==='live'&&(!radioVoice.room.public||radioVoice.room.radioSupported)),
-    !!(radioVoice?.micOpen&&!radioVoice.room?.public));
+  const paAvail=!!(radioVoice?.supported&&radioVoice.enabled&&!radioVoice.deafened&&
+    radioVoice.room.status==='live'&&(!radioVoice.room.public||radioVoice.room.radioSupported));
+  const parkedMode=!paAvail?'none':!radioVoice.room.public?'all':(radioVoice.room.parkedRadioSupported?'hotdog':'none');
+  radio.setPAAvailable(paAvail,!!(radioVoice?.micOpen&&!radioVoice.room?.public),parkedMode);
   const radioVehPos=state.mode==='hotdog'?game?.hotdog?.sourcePosition?.():{x:state.x,y:state.foot||0,z:state.z};
   radio.vehicle(!flying()&&state.mode,radioVehPos);
   if(radio.parked?.mode==='hotdog'&&game?.hotdog?.occupiedBy&&game.hotdog.occupiedBy!=='local'){

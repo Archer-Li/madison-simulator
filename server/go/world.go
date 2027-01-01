@@ -194,6 +194,9 @@ func (w *world) move(p *player, frame []int) bool {
 		w.hunt.remove(p)
 	}
 	p.updateCar(now)
+	if p.car != nil && w.hotdogLastDriver == p {
+		w.hotdogLastDriver = nil
+	}
 	p.poseUntil = now.Add(poseTimeout)
 	p.allowed = activityCeiling(frame)
 	if p.car != nil {
@@ -326,7 +329,7 @@ func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdo
 	if activities {
 		size += len(`,"activities":{}`)
 	}
-	const capabilities = `,"voice":true,"team":true,"bin":true,"radio":true`
+	const capabilities = `,"voice":true,"team":true,"bin":true,"radio":true,"parkedRadio":true`
 	advertiseVoice := p.last.online == 0
 	if advertiseVoice {
 		size += len(capabilities)
