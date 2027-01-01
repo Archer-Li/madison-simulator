@@ -1028,11 +1028,22 @@ export class People{
         actor.veer=side=mix(actor.veer||0,side,clamp(dt*11))
       }
       actor.steering=agent.ride?entry.steering-side*.447:0;
-      mesh.rotation.set(agent.ride?-Math.atan(grade):0,Math.atan2(dx,dz)-side,
-        agent.ride?-entry.lean+side*.124:0,'YXZ');
-      actor.u.alpha.value=fade;
       const dance=ev;
       const dancing=!!(dance&&dance.applyPose&&entry.dancing);
+      let heading=Math.atan2(dx,dz)-side;
+      if(dancing&&Number.isFinite(dance.x)&&Number.isFinite(dance.z)){
+        // Orient every heard NPC radially around the Hot Dog Mobile, turning their
+        // back to the vehicle across the entire event duration (no midpoint spin at 4.2 s).
+        const elapsed=time-dance.started;
+        const radialOut=Math.atan2(X-dance.x,Z-dance.z);
+        const turnIn=clamp(elapsed/.24)*clamp((dance.duration-elapsed)/.24);
+        const smooth=turnIn*turnIn*(3-2*turnIn);
+        const delta=((radialOut-heading+3*PI)%TAU)-PI;
+        heading+=delta*smooth;
+      }
+      mesh.rotation.set(agent.ride?-Math.atan(grade):0,heading,
+        agent.ride?-entry.lean+side*.124:0,'YXZ');
+      actor.u.alpha.value=fade;
       // Plant feet in neutral standing posture before overlaying the horn dance.
       pose(dancing&&actor.walk?{...actor,idle:true,walk:null}:actor,entry,w,time);
       if(dancing){
