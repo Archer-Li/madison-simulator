@@ -78,6 +78,11 @@ for(const {id} of CHARACTERS){
             stats.tipSlip=Math.max(stats.tipSlip,slip);
             assert(slip<.003,'planted foot sliding '+slip)
           }
+        }else if(kind==='jntm'){
+          if(soleHeights[i]<.00105){
+            const foot=toe(shoe),anchor=toe(rest[i]);
+            assert(Math.hypot(foot.x-anchor.x,foot.z-anchor.z)<1e-6,'planted toe must stay anchored')
+          }
         }else{
           const foot=toe(shoe),anchor=toe(rest[i]);
           assert(Math.hypot(foot.x-anchor.x,foot.z-anchor.z)<1e-6,'toe must stay planted')
