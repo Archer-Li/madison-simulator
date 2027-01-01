@@ -80,7 +80,7 @@ try{
   await page.goto('http://localhost/');
   const rows=await page.evaluate(async({code,frames,table,clouds})=>{
     const {createSky}=await import('/sky.js');
-    const d=await(await navigator.gpu.requestAdapter()).requestDevice();
+    const d=await((await navigator.gpu?.requestAdapter()||await navigator.gpu?.requestAdapter({forceFallbackAdapter:true}))).requestDevice();
     d.pushErrorScope('validation');
     const tex=({width,height,bytes})=>({value:{image:{width,height,data:Uint8Array.from(atob(bytes),c=>c.charCodeAt(0))}}});
     const u={clearSky:{value:1},weatherTime:{value:12},scatterLUT:tex(table),cloudField:tex(clouds)};

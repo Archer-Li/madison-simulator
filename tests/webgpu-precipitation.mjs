@@ -14,7 +14,7 @@ try{
   await page.route('http://127.0.0.1/**',r=>r.fulfill({body:'<!doctype html>'}));
   await page.goto('http://127.0.0.1/');
   const result=await page.evaluate(async code=>{
-    const adapter=await navigator.gpu.requestAdapter(),d=await adapter.requestDevice();
+    const adapter=(await navigator.gpu?.requestAdapter()||await navigator.gpu?.requestAdapter({forceFallbackAdapter:true})),d=await adapter.requestDevice();
     const module=d.createShaderModule({code});
     const V=GPUShaderStage.VERTEX,F=GPUShaderStage.FRAGMENT;
     const group=d.createBindGroupLayout({entries:[

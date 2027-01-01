@@ -35,7 +35,7 @@ try{
   await page.route('http://localhost/**',r=>r.fulfill({contentType:'text/html',body:'<title>Receivers</title>'}));
   await page.goto('http://localhost/');
   const results=await page.evaluate(async({cameraBytes,code,vertexBuffers,samples})=>{
-    const d=await(await navigator.gpu.requestAdapter()).requestDevice();
+    const d=await((await navigator.gpu?.requestAdapter()||await navigator.gpu?.requestAdapter({forceFallbackAdapter:true}))).requestDevice();
     d.pushErrorScope('validation');
     const module=d.createShaderModule({code});
     const pipeline=await d.createRenderPipelineAsync({

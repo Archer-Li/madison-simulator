@@ -32,7 +32,7 @@ try{
     const {NativeTemporal}=await import('/history.js');
     const {createPost}=await import('/sky.js');
     const {PerspectiveCamera}=await import('three');
-    const adapter=await navigator.gpu?.requestAdapter();
+    const adapter=(await navigator.gpu?.requestAdapter()||await navigator.gpu?.requestAdapter({forceFallbackAdapter:true}));
     if(!adapter)throw Error('No adapter');
     const d=await adapter.requestDevice();
     d.pushErrorScope('validation');

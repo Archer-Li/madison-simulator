@@ -31,7 +31,7 @@ try{
   await page.goto('http://localhost/');
   const rows=await page.evaluate(async({cameraBytes,code})=>{
     const {createSurface}=await import('/textures.js');
-    const d=await(await navigator.gpu.requestAdapter()).requestDevice();
+    const d=await((await navigator.gpu?.requestAdapter()||await navigator.gpu?.requestAdapter({forceFallbackAdapter:true}))).requestDevice();
     d.pushErrorScope('validation');
     const array=depth=>({value:{image:{data:new Uint8Array(depth*4),width:1,height:1,depth}}});
     const surface=await createSurface(d,{light:{u:{palette:array(76),closeTex:array(8)}}});

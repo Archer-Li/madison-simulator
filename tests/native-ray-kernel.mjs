@@ -48,10 +48,10 @@ const browser=await chromium.launch({executablePath:process.env.CHROME,args:[
 ]});
 try{
   const page=await browser.newPage();
-  await page.route('http://localhost/**',r=>r.fulfill({body:'<title>Local rays</title>'}));
+  await page.route('http://localhost/**',r=>r.fulfill({contentType:'text/html',body:'<title>Local rays</title>'}));
   await page.goto('http://localhost/');
   const rows=await page.evaluate(async({code,data,params})=>{
-    const d=await(await navigator.gpu.requestAdapter()).requestDevice();
+    const d=await((await navigator.gpu?.requestAdapter()||await navigator.gpu?.requestAdapter({forceFallbackAdapter:true}))).requestDevice();
     d.pushErrorScope('validation');
     const module=d.createShaderModule({code});
     const errors=(await module.getCompilationInfo()).messages.filter(m=>m.type==='error');

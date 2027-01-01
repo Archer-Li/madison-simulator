@@ -45,7 +45,7 @@ try{
   await page.goto('http://localhost/');
   async function renderWindows({cameraBytes,code,sites,count}){
     const {createSurface}=await import('/textures.js');
-    const d=await(await navigator.gpu.requestAdapter()).requestDevice();
+    const d=await((await navigator.gpu?.requestAdapter()||await navigator.gpu?.requestAdapter({forceFallbackAdapter:true}))).requestDevice();
     d.pushErrorScope('validation');
     const palette={value:{image:{width:1,height:1,depth:76,data:new Uint8Array(304).fill(127)}}};
     const surface=await createSurface(d,{light:{u:{palette}}});

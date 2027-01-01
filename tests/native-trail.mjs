@@ -42,7 +42,7 @@ try{
   await page.goto('http://localhost/');
   const result=await page.evaluate(async({cameraBytes,code,extra,side,field})=>{
     const {createSurface}=await import('/textures.js');
-    const d=await(await navigator.gpu.requestAdapter()).requestDevice();
+    const d=await((await navigator.gpu?.requestAdapter()||await navigator.gpu?.requestAdapter({forceFallbackAdapter:true}))).requestDevice();
     d.pushErrorScope('validation');
     // Neutral detail, green grass and pale gravel isolate the road mask.
     const array=depth=>{
