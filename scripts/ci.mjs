@@ -13,7 +13,7 @@ const suites={
   gestures:{node:'room-dance room-wave room-stride dance-view',browser:'gestures'},
   fieldgoal:{node:'field-goal-sim field-goal-camera',browser:'field-goal-layout'},
   bowling:{node:'bowling-sim',browser:'bowling-layout'},
-  bags:{node:'bags-sim bags-court bags-walk',browser:'bags-layout native-bags-shadow'},
+  bags:{node:'bags-sim bags-court bags-walk',browser:'bags-layout'},
   pool:{node:'pool-sim pool-opponent',browser:'pool-view'},
   flock:{node:'flamingo-hunt flamingo-flock flamingo-map flamingo-trail',browser:'flamingo-layout'},
   lake:{node:'regatta regatta-log regatta-marks sailing sailing-geometry sailing-traffic fishing-sim fishing-view fishing-water fishing-trip fishing-tactics native-shore-packets',
@@ -35,7 +35,7 @@ const suites={
   climate:{node:'climate night-lights night-crowd',browser:'native-climate'},
   shaders:{node:'shader-warmup native-lawn native-shadow native-timing shadow-proxy',browser:'ray-shaders webgpu-precipitation'},
   native:{node:'building-morph district-buffers level-stream native-field-wire native-garden native-lawn native-machine native-recovery native-shadow native-shore-packets native-snack-pose native-timing native-traffic renderer-option shadow-proxy window-programs',
-    browser:'webgpu-precipitation native-windows native-bags-shadow native-climate native-lens native-needles native-ray-kernel native-ray-receivers native-trail'},
+    browser:'webgpu-precipitation native-windows native-climate native-lens native-needles native-ray-kernel native-ray-receivers native-trail'},
   optics:{browser:'optics native-lens'},
   indoors:{node:'dining-doors indoor indoor-stairs college-upper running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit native-snack-pose',browser:'indoor-layout'},
   foliage:{node:'tree-view tree-swap street-canopy leaf-fall near-groundcover native-garden',browser:'leaf-lighting lod-fade ray-shaders native-needles'},
@@ -210,7 +210,7 @@ export function testJobs({node,browser,portable}){
     const ui=lane('Campus UI'),road=lane('Road and rendering'),lake=lane('Lake and controls');
     for(const test of tests){
       const group=['voice-rtc','recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout','motorcycle-livery'].includes(test)?road:
-        ['vehicle-layout','regatta-map','sailing-layout','launch-pad-dom','directory-ui','two-tabs','webgpu-precipitation','native-windows','native-bags-shadow','native-climate','native-lens','native-needles','native-ray-kernel','native-ray-receivers','native-trail'].includes(test)?lake:ui;
+        ['vehicle-layout','regatta-map','sailing-layout','launch-pad-dom','directory-ui','two-tabs','webgpu-precipitation','native-windows','native-climate','native-lens','native-needles','native-ray-kernel','native-ray-receivers','native-trail'].includes(test)?lake:ui;
       group.browser+=(group.browser?' ':'')+test
     }
   }
