@@ -155,38 +155,71 @@ fn forwardScatter(uv:vec2f,seed:f32)->vec3f{
 `;
 
 export async function createContact(d){
+  const F=GPUShaderStage.FRAGMENT;
   const module=d.createShaderModule({label:'Contact and atmosphere',code:contactWGSL});
-  const pipeline=(entryPoint,count)=>d.createRenderPipelineAsync({
-    label:entryPoint,layout:'auto',vertex:{module,entryPoint:'triangle'},
+  const common=[
+    {binding:0,visibility:F,buffer:{hasDynamicOffset:true,minBindingSize:cameraBytes}},
+    {binding:1,visibility:F,texture:{sampleType:'depth'}},
+    {binding:2,visibility:F,texture:{}},
+    {binding:7,visibility:F,buffer:{minBindingSize:16}}
+  ];
+  const gatherLayout=d.createBindGroupLayout({entries:[...common,
+    {binding:3,visibility:F,texture:{sampleType:'depth'}},
+    {binding:4,visibility:F,sampler:{type:'comparison'}}
+  ]});
+  const combineLayout=d.createBindGroupLayout({entries:[...common,
+    {binding:5,visibility:F,texture:{}},
+    {binding:6,visibility:F,texture:{}}
+  ]});
+  const pipeline=(entryPoint,count,bindLayout)=>d.createRenderPipelineAsync({
+    label:entryPoint,layout:d.createPipelineLayout({bindGroupLayouts:[bindLayout]}),
+    vertex:{module,entryPoint:'triangle'},
     fragment:{module,entryPoint,targets:Array.from({length:count},()=>({format:'rgba16float'}))}
   });
-  const [gather,combine]=await Promise.all([pipeline('gather',2),pipeline('combine',1)]);
+  const [gather,combine]=await Promise.all([
+    pipeline('gather',2,gatherLayout),pipeline('combine',1,combineLayout)
+  ]);
   const sampler=d.createSampler({compare:'less-equal',magFilter:'linear',minFilter:'linear'});
   const dimensions=d.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
-  let low,bounce,result,fields,near,output;
-  function release(){low?.destroy();bounce?.destroy();result?.destroy()}
+  const dims=new Float32Array(4);
+  let low,bounce,result,fields,near,output,gatherGroup,combineGroup,bound;
+  function release(){
+    low?.destroy();bounce?.destroy();result?.destroy();
+    low=bounce=result=fields=near=output=gatherGroup=combineGroup=bound=null
+  }
   function render(r,view){
     const {game:g,color:{width:w,height:h},encoder}=r;
     const fraction=g.software?.42:g.q===0?.45:g.q===2?.75:.57;
     const x=Math.max(1,Math.floor(w*fraction)),y=Math.max(1,Math.floor(h*fraction));
-    if(low?.width!==x||low.height!==y||result.width!==w||result.height!==h){
+    if(low?.width!==x||low.height!==y||result?.width!==w||result.height!==h){
       release();
       const make=(size,usage)=>d.createTexture({size,format:'rgba16float',usage:GPUTextureUsage.RENDER_ATTACHMENT|usage});
       low=make([x,y],GPUTextureUsage.TEXTURE_BINDING);fields=low.createView();
       bounce=make([x,y],GPUTextureUsage.TEXTURE_BINDING);near=bounce.createView();
       result=make([w,h],GPUTextureUsage.COPY_SRC);output=result.createView()
     }
-    d.queue.writeBuffer(dimensions,0,new Float32Array([w/x,h/y,+(!g.compact&&g.q>0),0]));
-    const resources=[{buffer:r.cameras,offset:view,size:cameraBytes},r.z,r.hdr,r.maps,sampler,fields,near,{buffer:dimensions}];
-    const draw=(pipeline,bindings,views,label)=>{
-      const group=d.createBindGroup({layout:pipeline.getBindGroupLayout(0),
-        entries:bindings.map(binding=>({binding,resource:resources[binding]}))});
-      const pass=encoder.beginRenderPass({label,colorAttachments:views.map(view=>({view,loadOp:'clear',storeOp:'store'}))});
-      pass.setPipeline(pipeline);pass.setBindGroup(0,group);pass.draw(3);pass.end()
+    dims[0]=w/x;dims[1]=h/y;dims[2]=+(!g.compact&&g.q>0);dims[3]=0;
+    d.queue.writeBuffer(dimensions,0,dims);
+    if(!bound||bound.cameras!==r.cameras||bound.z!==r.z||bound.hdr!==r.hdr||bound.maps!==r.maps||
+       bound.fields!==fields||bound.near!==near){
+      const cam={buffer:r.cameras,size:cameraBytes},dim={buffer:dimensions};
+      gatherGroup=d.createBindGroup({layout:gatherLayout,entries:[
+        {binding:0,resource:cam},{binding:1,resource:r.z},{binding:2,resource:r.hdr},
+        {binding:3,resource:r.maps},{binding:4,resource:sampler},{binding:7,resource:dim}
+      ]});
+      combineGroup=d.createBindGroup({layout:combineLayout,entries:[
+        {binding:0,resource:cam},{binding:1,resource:r.z},{binding:2,resource:r.hdr},
+        {binding:5,resource:fields},{binding:6,resource:near},{binding:7,resource:dim}
+      ]});
+      bound={cameras:r.cameras,z:r.z,hdr:r.hdr,maps:r.maps,fields,near}
+    }
+    const draw=(pipeline,group,views,label)=>{
+      const pass=encoder.beginRenderPass({label,colorAttachments:views.map(v=>({view:v,loadOp:'clear',storeOp:'store'}))});
+      pass.setPipeline(pipeline);pass.setBindGroup(0,group,[view]);pass.draw(3);pass.end()
     };
-    draw(gather,[0,1,2,3,4,7],[fields,near],'Contact, bounce and shafts');
-    draw(combine,[0,1,2,5,6,7],[output],'Depth-aware reconstruction');
+    draw(gather,gatherGroup,[fields,near],'Contact, bounce and shafts');
+    draw(combine,combineGroup,[output],'Depth-aware reconstruction');
     encoder.copyTextureToTexture({texture:result},{texture:r.color},[w,h])
   }
-  return {render,destroy(){release();dimensions.destroy()}}
+  return {render,release,destroy(){release();dimensions.destroy()}}
 }

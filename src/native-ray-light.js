@@ -55,7 +55,7 @@ fn reflections(@builtin(global_invocation_id) id:vec3u){
   let uv=(vec2f(id.xy)+.5)/vec2f(size);
   let d=textureLoad(surfaceDepth,pixel,0);
   let z=eyeDepth(uv,d);
-  let visible=eyeDepth(uv,textureLoad(primary,vec2i(uv*frame.counts.xy),0));
+  let visible=eyeDepth(uv,textureLoad(primary,clamp(vec2i(uv*frame.counts.xy),vec2i(0),vec2i(textureDimensions(primary))-1),0));
   if(z>visible*1.035+.035){return;}
   var p=positionAt(uv,d);
   var n=normalize(face.xyz);
@@ -96,13 +96,14 @@ fn reproject(now:vec3f,world:vec3f,uv:vec2f)->vec3f{
   let prev=params.previous*vec4f(world,1.);
   let centre=prev.xy/max(.001,prev.w)*vec2f(.5,-.5)+.5;
   if(prev.w<=0.||any(centre<=vec2f(0.))||any(centre>=vec2f(1.))){return now;}
-  let size=vec2f(textureDimensions(history));
+  let dims=vec2i(textureDimensions(history));
+  let size=vec2f(dims);
   let grid=centre*size-.5;
   var sum=0.;
   var past=vec3f(0.);
   for(var i=0;i<4;i++){
     let offset=vec2i(i&1,i>>1);
-    let tap=textureLoad(history,vec2i(floor(grid))+offset,0);
+    let tap=textureLoad(history,clamp(vec2i(floor(grid))+offset,vec2i(0),dims-1),0);
     let w=1.-abs(fract(grid)-vec2f(offset));
     let weight=w.x*w.y*agreement(depthKey(prev.w),tap.a);
     past+=weight*tap.rgb;
@@ -120,7 +121,7 @@ fn bounce(@builtin(global_invocation_id) id:vec3u){
   let size=textureDimensions(outputImage);
   if(any(id.xy>=size)){return;}
   let cell=vec2i(id.xy);
-  let pixel=vec2i((vec2f(id.xy)+.5)/vec2f(size)*frame.counts.xy);
+  let pixel=clamp(vec2i((vec2f(id.xy)+.5)/vec2f(size)*frame.counts.xy),vec2i(0),vec2i(textureDimensions(primary))-1);
   let uv=(vec2f(pixel)+.5)/frame.counts.xy;
   let z=eyeDepth(uv,textureLoad(primary,pixel,0));
   textureStore(outputImage,cell,vec4f(0.));
@@ -183,9 +184,11 @@ export const filterWGSL=`
 @group(0) @binding(1) var filtered:texture_storage_2d<rgba16float,write>;
 @compute @workgroup_size(8,8)
 fn filterLight(@builtin(global_invocation_id) id:vec3u){
-  if(any(id.xy>=textureDimensions(filtered))){return;}
+  let dims=textureDimensions(filtered);
+  if(any(id.xy>=dims)){return;}
   let p=vec2i(id.xy);
-  let middle=textureLoad(raw,p,0);
+  let limit=vec2i(textureDimensions(raw))-1;
+  let middle=textureLoad(raw,clamp(p,vec2i(0),limit),0);
   if(middle.a<=0.){textureStore(filtered,p,middle);return;}
   var sum=middle.rgb*1.55;
   var total=1.55;
@@ -193,7 +196,7 @@ fn filterLight(@builtin(global_invocation_id) id:vec3u){
     let a=(f32(i)+.5)*2.399963;
     let r=sqrt((f32(i)+.8)*.634);
     let shift=vec2i(round(vec2f(cos(a),sin(a))*r));
-    let v=textureLoad(raw,p+shift,0);
+    let v=textureLoad(raw,clamp(p+shift,vec2i(0),limit),0);
     let w=(1.-smoothstep(.0043,.019,abs(v.a-middle.a)))/(1.+.267*r*r);
     sum+=v.rgb*w;
     total+=w;
@@ -210,7 +213,7 @@ export const compositeWGSL=geometry+`
 @group(0) @binding(3) var material:texture_2d<f32>;
 fn resolveAt(pixel:vec2f,specular:bool)->vec4f{
   let uv=pixel/frame.counts.xy;
-  let z=eyeDepth(uv,textureLoad(depth,vec2i(pixel),0));
+  let z=eyeDepth(uv,textureLoad(depth,clamp(vec2i(pixel),vec2i(0),vec2i(textureDimensions(depth))-1),0));
   if(z>=36.){return vec4f(0.);}
   let key=depthKey(z);
   let size=textureDimensions(field);

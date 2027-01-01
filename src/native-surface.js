@@ -1,3 +1,5 @@
+import {RepeatWrapping} from 'three';
+import {angle as fuguAngle,floor as fuguFloor,origin as fuguOrigin} from './fugu-plan.js';
 import {snackWGSL} from './native-snack.js';
 import {riderWGSL} from './native-rider.js';
 import {machineWGSL} from './native-machine.js';
@@ -55,7 +57,8 @@ export function classify(material,geometry,object){
   if(object.userData?.motoShadow)return {kind:63,transparent:true};
   if(u.bodies)return {kind:a.who?61:60,transparent:true};
   if(material.colorWrite===false||a.emitter||a.leafOrigin||a.rainSeed||
-     object.name==='Rain streaks'||(!material.depthWrite&&material.side===1&&u.skyDome&&!a.tint))return {skip:true};
+     object.name==='Rain streaks'||object.name==='Lights at night'||
+     (!material.depthWrite&&material.side===1&&u.skyDome&&!a.tint))return {skip:true};
   const kind=(material.userData?.raySurface==='enamel'||material.userData?.terraceEnamel)?24:u.notices?25:object.name==='Hearths'?11:
     material.userData?.fieldWire?30:
     object.name==='Terrace tree wells and cast iron grates'?29:
@@ -63,7 +66,7 @@ export function classify(material,geometry,object){
     object.name==='Granite seating steps and level promenades'?27:u.campusSignals?28:a.spot?15:object.name==='Terrace table and foot contacts'?16:
     object.name==='Soft interior contacts'?17:object.name==='Madison curbs and streetwork'?19:a.footprint?18:u.groundMap?1:u.tufts?2:u.nature?20:u.florets?21:u.trees?3:u.crowns?4:u.woods?5:
     u.rider?7:u.wardrobe?8:u.ride?9:u.signs||u.plates?10:a.coat?11:u.letterMask?12:
-    u.board||u.map||material.map?13:a.joint?14:0;
+    u.board||u.map||material.map||material.emissiveMap?13:a.joint?14:0;
   const fade=object.userData?.treePhase?.value||u.levelCoverage?.value||0;
   let x=u.wallBlend?.value||0,y=0,z=0;
   if(kind===1&&u.shoulders?.value){
@@ -93,6 +96,24 @@ export function classify(material,geometry,object){
   }else if(kind===9){
     const paint=u.bodyColor?.value;
     x=paint?.r??paint?.x??paint?.[0]??1;y=paint?.g??paint?.y??paint?.[1]??1;z=paint?.b??paint?.z??paint?.[2]??1
+  }else if((kind===0||kind===13)&&(material.isMeshStandardMaterial||material.isMeshBasicMaterial)){
+    const map=material.map||material.emissiveMap,basic=material.isMeshBasicMaterial?1:0;
+    const emMap=material.emissiveMap?1:0;
+    const rx=map?Math.max(1,Math.min(15,Math.round(map.repeat.x))):1;
+    const ry=map?Math.max(1,Math.min(15,Math.round(map.repeat.y))):1;
+    const wrap=map&&(map.wrapS===RepeatWrapping||map.wrapT===RepeatWrapping||rx>1||ry>1)?1:0;
+    const r6=Math.max(0,Math.min(63,Math.round((material.roughness??.5)*63)));
+    const m6=Math.max(0,Math.min(63,Math.round((material.metalness??0)*63)));
+    x=1|(basic<<1)|(emMap<<2)|(wrap<<3)|(r6<<4)|(m6<<10)|(rx<<16)|(ry<<20);
+    const em=material.emissive,ei=material.emissiveIntensity??1;
+    if(em&&ei>0){
+      const er=em.r*ei,eg=em.g*ei,eb=em.b*ei,peak=Math.max(er,eg,eb);
+      if(peak>1e-6){
+        const r8=Math.round(er/peak*255),g8=Math.round(eg/peak*255),b8=Math.round(eb/peak*255);
+        y=r8|(g8<<8)|(b8<<16);
+        z=peak
+      }
+    }
   }
   return {kind,extra:[x,y,z,kind===11?0:fade],transparent:material.transparent}
 }
@@ -624,6 +645,55 @@ fn vehicleShade(i:Vary)->vec4f{
 fn wellFill(d:f32,px:f32)->f32{
   return 1.-smoothstep(-px,px,d);
 }
+fn fuguLit(point:vec3f,n:vec3f,view:vec3f,albedo:vec3f,rough:f32,metal:f32)->vec3f{
+  let c=${Math.cos(fuguAngle).toFixed(8)};
+  let s=${Math.sin(fuguAngle).toFixed(8)};
+  let d=point-vec3f(${fuguOrigin.x},${fuguFloor},${fuguOrigin.z});
+  let p=vec3f(d.x*c+d.z*s,d.y,d.z*c-d.x*s);
+  let ln=vec3f(n.x*c+n.z*s,n.y,n.z*c-n.x*s);
+  let lv=vec3f(view.x*c+view.z*s,view.y,view.z*c-view.x*s);
+  let diff=albedo*(1.-metal);
+  // Warm AmbientLight(0xffe0c4, 0.72) + HemisphereLight(0xffd2a4, 0x3b261d, 0.58)
+  let amb=vec3f(.72,.536,.397);
+  let hemi=mix(vec3f(.025,.012,.007),vec3f(.58,.374,.215),.5*ln.y+.5);
+  var lit=diff*(amb+hemi)*.31831;
+  let r=max(.08,rough);
+  let a2=r*r*r*r;
+  let nv=max(.001,saturate(dot(ln,lv)));
+  let f0=mix(vec3f(.04),albedo,metal);
+  let pos=array<vec4f,6>(
+    vec4f(.1,2.5,3.2,11.),vec4f(-1.4,2.35,7.2,11.),vec4f(1.8,2.45,7.6,9.),
+    vec4f(-1.,2.35,12.6,11.),vec4f(0.,2.25,18.6,10.),vec4f(0.,1.55,19.6,6.5)
+  );
+  let col=array<vec3f,6>(
+    vec3f(4.5,1.76,.48),vec3f(5.2,1.36,.28),vec3f(4.2,2.71,1.28),
+    vec3f(5.2,1.28,.24),vec3f(4.4,3.28,1.96),vec3f(.19,1.52,2.16)
+  );
+  for(var idx=0;idx<6;idx++){
+    let toL=pos[idx].xyz-p;
+    let dist=length(toL);
+    let range=pos[idx].w;
+    if(dist>=range){continue;}
+    let l=toL/max(.001,dist);
+    let nl=saturate(dot(ln,l));
+    if(nl<=0.){continue;}
+    let ratio=dist/range;
+    let fade=saturate(1.-ratio*ratio*ratio*ratio);
+    let atten=fade*fade/pow(max(dist,.25),1.5);
+    let irr=col[idx]*atten*nl;
+    let h=normalize(lv+l);
+    let nh=saturate(dot(ln,h));
+    let denom=nh*nh*(a2-1.)+1.;
+    let spec=a2/(3.14159*denom*denom);
+    let fres=f0+(1.-f0)*pow(1.-saturate(dot(h,lv)),5.);
+    lit+=diff*irr*.31831+min(vec3f(3.),spec*fres*irr/(.26+3.5*max(nl,nv)));
+  }
+  let refl=reflect(-lv,ln);
+  let env=mix(vec3f(.07,.04,.025),vec3f(.34,.21,.12),smoothstep(-.3,.8,refl.y));
+  let fresEnv=f0+(1.-f0)*pow(1.-nv,4.)*(1.-.65*r);
+  lit+=env*fresEnv*(metal*.75+(1.-r)*.28);
+  return lit;
+}
 override surfaceKind:i32 = -1;
 fn grilleMask(id:i32,uv:vec2f)->f32{
   let x=abs(uv.x);
@@ -760,6 +830,70 @@ fn surface(i:Vary,front:bool)->vec4f {
   var glow=vec3f(0.);
   var map=-1;
   var uv=i.uv;
+  if(k==0||k==13){
+    let stdFlags=u32(max(0.,obj.extra.x));
+    if((stdFlags&1u)!=0u){
+      let isBasic=(stdFlags&2u)!=0u;
+      let hasEmMap=(stdFlags&4u)!=0u;
+      let wrapRepeat=(stdFlags&8u)!=0u;
+      rough=f32((stdFlags>>4u)&63u)/63.;
+      metal=f32((stdFlags>>10u)&63u)/63.;
+      let rep=vec2f(f32(max(1u,(stdFlags>>16u)&15u)),f32(max(1u,(stdFlags>>20u)&15u)));
+      var texLin=vec3f(1.);
+      if(k==13){
+        let stUv=uv*rep;
+        var texel:vec4f;
+        if(wrapRepeat){texel=textureSample(detailSheet,repeating,stUv);}
+        else{texel=textureSample(detailSheet,clamped,stUv);}
+        texLin=texel.rgb*texel.rgb;
+      }
+      // Three.js MeshStandardMaterial / MeshBasicMaterial color & emissive are already linear.
+      let albedo=obj.base.rgb*i.tint*texLin;
+      let eBits=u32(max(0.,obj.extra.y));
+      let emColor=vec3f(f32(eBits&255u),f32((eBits>>8u)&255u),f32((eBits>>16u)&255u))*(obj.extra.z/255.);
+      let emissive=emColor*select(vec3f(1.),texLin,hasEmMap);
+      if(frame.counts.w==1.){
+        if(isBasic){return vec4f(max(albedo+emissive,vec3f(0.)),opacity);}
+        let roomLit=fuguLit(point,n,view,albedo,rough,metal);
+        return vec4f(max(roomLit+emissive,vec3f(0.)),opacity);
+      }
+      if(isBasic){
+        let basicLit=albedo*mix(vec3f(1.),vec3f(.25,.32,.45),night)+emissive;
+        let weatherHaze=frame.weather.z;
+        let haze=1.-exp(-max(0.,dist-7.)*(.00114+weatherHaze));
+        let fogged=mix(sqrt(max(basicLit,vec3f(0.))),skyTint,haze);
+        return vec4f(fogged*fogged,opacity);
+      }
+      var shStd=1.;
+      if(frame.sun.w>0.){shStd=visibility(point,n);}
+      let towards=dot(n,sunDir);
+      let key=keyRadiance()*vec3f(1.083,.962,.834)*shStd;
+      let overcast=mix(vec3f(1.),vec3f(1.46,1.51,1.56),cloud);
+      let fill=mix(vec3f(.277,.317,.388)*overcast,vec3f(.009,.017,.043),night)*(.72+.33*saturate(n.y)+.11*towards);
+      var litStd=albedo*(1.-metal)*(fill*indirect(point,n)+key*pow(saturate(towards),.74)+localLights(point,n));
+      let nv=saturate(dot(n,view));
+      let nl=saturate(towards);
+      let halfway=normalize(view+sunDir);
+      let nh=saturate(dot(n,halfway));
+      let r=max(.04,rough);
+      let a2=r*r*r*r;
+      let denom=nh*nh*(a2-1.)+1.;
+      let lobe=a2/(3.14159*denom*denom);
+      let f0=mix(vec3f(.04),albedo,metal);
+      let fres=f0+(1.-f0)*pow(1.-saturate(dot(halfway,view)),5.);
+      let spec=min(vec3f(5.),key*lobe*fres*nl/(.26+3.5*max(nl,nv)));
+      let reflection=campusSky(reflect(-view,n));
+      let env=reflection*reflection*(day+.067);
+      let gloss=1.-smoothstep(.05,.25,rough);
+      let grazing=pow(1.-nv,4.);
+      litStd+=env*(metal*.64*(.26+.74*fres)+(.14+.76*grazing)*gloss)+spec;
+      if(opacity<.9){opacity=mix(opacity,min(.88,opacity+.54),grazing*gloss);}
+      let weatherHaze=frame.weather.z;
+      let haze=1.-exp(-max(0.,dist-7.)*(.00114+weatherHaze));
+      let fogged=mix(sqrt(max(litStd+emissive,vec3f(0.))),skyTint,haze);
+      return vec4f(fogged*fogged,opacity);
+    }
+  }
   if(k==11){return vec4f(interior(i),interiorOpacity(i));}
   if(k==15){
     let a=abs(uv);
@@ -1058,13 +1192,67 @@ fn surface(i:Vary,front:bool)->vec4f {
     if(id>= -23&&id<= -20){
       return vec4f(signalFace(-id,uv,select(obj.extra.x,obj.extra.y,(-id)%2==1)),1.);
     }
-    if(id==12||id== -13){
+    if(id== -26){
+      if(front){
+        color=textureSample(detailSheet,clamped,uv).rgb;
+        rough=.55;
+        glow=color*color*.14*(day+.08);
+      }else{
+        color=vec3f(.568,.589,.598);
+        rough=.52;metal=.26;
+      }
+    }else if(id== -27){
+      color*=textureSample(roomLight,clamped,uv).rgb;
+      rough=.42;
+      let edge=pow(1.-saturate(dot(view,n)),3.);
+      let skyRef=campusSky(reflect(-view,n));
+      glow=skyRef*skyRef*(.022+.092*edge)*(day+.05);
+    }else if(id== -7){
+      color*=textureSample(roomSun,clamped,uv).rgb;
+      rough=.46;
+    }else if(id== -1||id== -8){
+      var seal=0.;
+      if(id== -8){
+        let pillar=abs(uv.x+.194+.119*uv.y);
+        let divider=abs(uv.x+1.19+.092*uv.y);
+        seal=max(1.-smoothstep(.053,.067,pillar),1.-smoothstep(.009,.018,divider));
+        seal=max(seal,1.-smoothstep(.014,.061,min(uv.y,1.-uv.y)));
+      }
+      color=mix(color*(.72+.16*uv.y)+vec3f(.016,.026,.032)*smoothstep(.09,.27,uv.y),vec3f(.082,.085,.092),seal);
+      rough=mix(.12,.79,seal);
+      metal=mix(.18,0.,seal);
+      let edge=pow(1.-saturate(dot(view,n)),3.);
+      let skyRef=campusSky(reflect(-view,n));
+      glow=skyRef*skyRef*(.26+.46*edge)*(1.-.85*seal)*(day+.05);
+    }else if(id== -2||id== -9||id== -10){
+      let edge=pow(1.-saturate(dot(view,n)),3.);
+      rough=.22;metal=.16;
+      var coat=.09+.34*edge;
+      if(id== -9||id== -10){
+        let mask=grilleMask(id,uv);
+        let slats=smoothstep(.6,.873,cos(uv.y*179.))*(1.-smoothstep(.007,.021,fwidth(uv.y)));
+        color=mix(color,vec3f(.074,.079,.084)+.139*slats,mask);
+        rough=mix(rough,.69,mask);
+        metal=mix(metal,.05,mask);
+        coat*=1.-.88*mask;
+      }
+      let skyRef=campusSky(reflect(-view,n));
+      glow=skyRef*skyRef*coat*(day+.05);
+    }else if(id== -3){
+      metal=.84;rough=.24;
+    }else if(id== -4){
+      if(uv.y>.315){color*=.76+.24*smoothstep(-.66,-.46,sin(uv.x*502.65+uv.y*469.));}
+      rough=.88;metal=0.;
+    }else if(id== -5){
+      rough=.24;metal=.08;
+      glow=color*color*(.36+.62*night);
+    }else if(id==12||id== -13){
       // Unpainted street slats carry only a tint in the vertex color.
       // The other grain pattern belongs to a painted surface.
       if(id==12){color*=mix(paletteAt(12,uv).rgb,vec3f(.807,.543,.33),.71);}
       color*=1.+benchGrain(uv,id== -13)*(1.-smoothstep(11.,38.,dist));
       rough=.56;
-    }else if(id== -11||id== -5){rough=.4;metal=.51;}
+    }else if(id== -11){rough=.4;metal=.51;}
     else if(id>0){color*=paletteAt(id,uv).rgb;}
   }else if(k==24){
     if(enamelMask(i.tile,uv)<.5){discard;return vec4f(0.);}

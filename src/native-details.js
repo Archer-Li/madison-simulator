@@ -134,25 +134,31 @@ fn folded(a:LeafInput,shade:bool)->Leaf{
 }
 
 struct Lantern {
-  @builtin(position) clip:vec4f, @location(0) q:vec2f, @location(1) gain:vec2f
+  @builtin(position) clip:vec4f, @location(0) st:vec2f, @location(1) color:vec3f, @location(2) gain:f32
 }
-@vertex fn glowVS(@builtin(vertex_index) id:u32,@location(0) center:vec3f,@location(1) emitter:vec2f)->Lantern{
-  let delta=center-frame.eyeTime.xyz;
-  let dist=max(.01,length(delta));
-  let fade=(1.-smoothstep(375.,500.,dist))*exp(-dist*detailFrame.ground.z);
-  let w=max(.206,dist*.00185/max(.75,detailFrame.lens.y));
-  let q=vec2f(f32(id&1u),f32(id>>1u))*10.-5.;
-  var clip=project(center-delta*min(.35,.272/dist));
-  let offset=q*w*detailFrame.lens.xy*vec2f(1.,1.-.28*emitter.y);
-  clip=vec4f(clip.xy+offset,clip.zw);
-  return Lantern(clip,q,vec2f(frame.climate.w*fade,1.-emitter.x));
+@vertex fn glowVS(@builtin(vertex_index) id:u32,@location(0) source:vec4f,@location(1) tint:vec3f)->Lantern{
+  let st=vec2f(f32(id&1u),f32(id>>1u))*2.-1.;
+  let toEye=frame.eyeTime.xyz-source.xyz;
+  let d=length(toEye);
+  // Clear the glass and housing the light comes from.
+  let point=source.xyz+toEye/max(d,.01)*min(.45,.3*d);
+  let size=max(source.w*(1.+min(1.5,frame.weather.z*130.)),d*.007);
+  var clip=project(point);
+  clip=vec4f(clip.xy+st*size*detailFrame.lens.xy,clip.zw);
+  if(frame.eyeTime.y<0.||source.w<=0.){clip=vec4f(2.,2.,2.,1.);}
+  let color=tint*smoothstep(.5,2.4,d);
+  let air=exp(-max(0.,distance(frame.eyeTime.xyz,point)-7.)*(detailFrame.ground.z+frame.weather.z)*.62);
+  return Lantern(clip,st,color,air*frame.climate.w);
 }
 @fragment fn glowFS(i:Lantern)->@location(0) vec4f{
-  let d=dot(i.q,i.q);
-  let core=exp(-1.35*d)*i.gain.y;
-  let halo=.139*exp(-.156*d)+.032*exp(-.051*d);
-  let rgb=vec3f(1.,.615,.242)*core+vec3f(1.,.42,.12)*halo;
-  return vec4f(rgb*i.gain.x*(1.-smoothstep(15.,25.,d)),1.);
+  let r=length(i.st);
+  if(r>1.){discard;}
+  let edge=1.-r;
+  let core=exp(-r*r*95.);
+  let halo=edge*edge*edge*(.15+min(.13,frame.weather.z*11.));
+  let peak=min(1.,max(i.color.r,max(i.color.g,i.color.b)));
+  let rgb=max(vec3f(0.),(i.color*halo+mix(i.color,vec3f(peak),.45)*core)*i.gain);
+  return vec4f(rgb*rgb,0.);
 }
 `;
 
@@ -166,7 +172,7 @@ export async function createDetails(d,game,surface,layout,lighting,module,count=
     {arrayStride:12,attributes:[{shaderLocation:0,format:'float32x2',offset:0}]},
     {arrayStride:64,stepMode:'instance',attributes:[0,1,2,3].map(i=>({shaderLocation:i+1,format:'float32x4',offset:16*i}))}
   ];
-  const lantern=[3,2].map((n,i)=>({arrayStride:n*4,stepMode:'instance',
+  const lantern=[4,3].map((n,i)=>({arrayStride:n*4,stepMode:'instance',
     attributes:[{shaderLocation:i,format:'float32x'+n,offset:0}]}));
   const pipeline=(vs,fs,buffers,add=false)=>d.createRenderPipelineAsync({
     label:fs,layout:combined,multisample:{count},vertex:{module,entryPoint:vs,buffers},
@@ -255,9 +261,9 @@ export async function createDetails(d,game,surface,layout,lighting,module,count=
     if(lanterns.length){
       pass.setPipeline(halo);
       for(const {geometry:g} of lanterns){
-        if(!g.instanceCount)continue;
-        pass.setVertexBuffer(0,instance(g,g.attributes.center));
-        pass.setVertexBuffer(1,instance(g,g.attributes.emitter));
+        if(!g.instanceCount||!g.attributes.source||!g.attributes.tint)continue;
+        pass.setVertexBuffer(0,instance(g,g.attributes.source));
+        pass.setVertexBuffer(1,instance(g,g.attributes.tint));
         pass.draw(4,g.instanceCount);
         renderer.info.render.calls++
       }

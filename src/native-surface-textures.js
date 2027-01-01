@@ -155,6 +155,22 @@ export async function createSurface(device,game,pond={view:null}){
     }
     return trafficGroups.get(key)
   }
+  const enamelGroups=new WeakMap();
+  function enamel(u){
+    const stopMap=u.stopPlate?.value,cartMap=u.cartPrint?.value,plateMap=u.wisconsin?.value;
+    updates.get(stopMap)?.();updates.get(cartMap)?.();updates.get(plateMap)?.();
+    const stop=sheet(stopMap?.image?.width?stopMap:null);
+    const cart=sheet(cartMap?.image?.width?cartMap:null);
+    const plate=sheet(plateMap?.image?.width?plateMap:null);
+    let state=enamelGroups.get(u);
+    if(!state||state.stop!==stop||state.cart!==cart||state.plate!==plate){
+      const views=[stop,cart,plate,neutral,neutral,neutral];
+      state={stop,cart,plate,group:device.createBindGroup({layout,entries:[...defaults,
+        ...views.map((resource,i)=>({binding:i+5,resource}))]})};
+      enamelGroups.set(u,state)
+    }
+    return state.group
+  }
   const outlooks=new WeakMap();
   function bindOutlook(m,kind,u){
     // The lighting switch replaces and disposes both the sky and crown
@@ -192,6 +208,7 @@ export async function createSurface(device,game,pond={view:null}){
   function forMaterial(m){
     const u=m.uniforms;
     if(u?.ride)return traffic(u);
+    if(u?.campusSignals)return enamel(u);
     if(u?.wardrobe&&u.detailMap?.value?.image?.width){
       const image=u.wardrobe.value;
       return cache.get(image)??bind(image,null,u.detailMap.value)
@@ -224,7 +241,7 @@ export async function createSurface(device,game,pond={view:null}){
     const chart=(u?.baked??u?.illumination)?.value;
     if(chart&&u.chartScale)return cache.get(chart)??bind(chart,u);
     const map=u?.groundMap??u?.tufts??u?.crowns??u?.trees??u?.woods??u?.wardrobe??(u?.rider?u.swatch:null)??u?.letterMask??u?.signs??u?.board??u?.plates??u?.map;
-    const image=map?.value??m.map;
+    const image=map?.value??m.map??m.emissiveMap;
     if(!image?.image?.width||image.isRenderTargetTexture||image.isDataArrayTexture||
        (image.image.data&&image.image.data.byteLength!==4*image.image.width*image.image.height))return group;
     updates.get(image)?.();
