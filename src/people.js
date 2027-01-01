@@ -856,6 +856,19 @@ export class People{
       actor.props.visible=true
     }
   }
+  upgradeVisitors(){
+    if(!this.light?.visitors)return 0;
+    let upgraded=0;
+    for(const [agent,actor] of this.active){
+      if(actor.source)continue;
+      const source=visitorFor(this.light,agent);
+      if(!source)continue;
+      actor.source=source;
+      this.dress(actor,actor.detail);
+      upgraded++;
+    }
+    return upgraded;
+  }
   triggerDance(x,z,radius=50,duration=8.4,kind='jntm',applyPose=null,delay=1.18){
     this.danceEvent={x,z,radius,started:null,delay,duration,kind,applyPose};
     let count=0;
