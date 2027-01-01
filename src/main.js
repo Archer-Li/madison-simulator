@@ -297,6 +297,7 @@ function mode(to){
     mode('walk');
     return state.mode==='car'?undefined:mode(to)
   }
+  const leftCar=prev==='car'&&to!=='car'?game.cars.current:null;
   if(prev==='car'&&to!=='car'&&!game.cars.leave(!active())){
     toast('No room to open a door here',2400,'CarFront');return
   }
@@ -363,10 +364,13 @@ function mode(to){
   const bell=$('#speed button'),car=to==='car',horn=car||to==='hotdog';
   bell.title=horn?'Sound the horn (R)':'Ring bell (R)';bell.setAttribute('aria-label',horn?'Sound the horn':'Ring bike bell');
   hud.classList.toggle('driving',car);
+  const carDiscarded=!!(leftCar&&!game.cars.list.includes(leftCar));
   const vehPos=state.mode==='hotdog'||prev==='hotdog'||radio.vehicleMode==='hotdog'
     ?game?.hotdog?.sourcePosition?.()
-    :{x:state.x,y:state.foot||0,z:state.z};
-  radio.vehicle(view==='game'&&!flying()&&to,vehPos);
+    :(leftCar&&!carDiscarded)
+      ?{x:leftCar.x,y:Number.isFinite(leftCar.y)?leftCar.y:(state.foot||0),z:leftCar.z}
+      :{x:state.x,y:state.foot||0,z:state.z};
+  radio.vehicle(view==='game'&&!flying()&&to,vehPos,carDiscarded);
   hud.classList.toggle('bike',wheeled||horn||isAfloat(to)||to==='moto');
   rides?.show(to==='moto',car,to==='moto'||horn);
   hud.classList.toggle('sail',to==='sail');
@@ -1274,6 +1278,10 @@ function telemetry(start=false){
     now:performance.now(),
     idleLimitMs:HOTDOG_IDLE_RETURN_MS
   })){
+    radio.stopParked();
+  }
+  if(radio.parked?.mode==='car'&&game?.cars?.list&&
+    !game.cars.list.some(c=>!c.remote&&Math.hypot(c.x-radio.parked.x,c.z-radio.parked.z)<=1.5)){
     radio.stopParked();
   }
   radio.updateListener({x:state.x,y:state.foot||0,z:state.z,yaw:state.yaw,interior:game?.interior?.id||0});

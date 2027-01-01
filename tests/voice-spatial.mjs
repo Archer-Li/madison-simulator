@@ -938,6 +938,13 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
       'server idle return relocation must stop parked PA');
     assert.equal(shouldStopParkedHotdog(parked,{occupiedBy:null,selfId:'7',hotdogPos:truckPos,now:301000,idleLimitMs:300000}),true,
       '5-min idle expiry must stop parked PA even when already at home spawn');
+
+    // Friend Room parked car anchored to car center (100, 0, 0) rather than 2.9 m doorstep fallback (102.9, 0, 0):
+    // peer at (96, 0, 0) is 4 m from car center (< 5 m audible) vs 6.9 m from doorstep (> 5 m silent).
+    const carCenter={x:100,y:0,z:0};
+    const peerBehindCar={x:96,y:0,z:0,interior:0};
+    assert.equal(radioMix(carCenter,peerBehindCar,'car').audible,true,'peer 4 m from car center hears 5 m car PA');
+    assert.equal(radioMix({x:102.9,y:0,z:0,interior:0},peerBehindCar,'car').audible,false,'doorstep offset would miss peer 4 m behind car');
   }
 }
 
