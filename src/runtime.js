@@ -149,22 +149,30 @@ export class Runtime{
     // build the campus. No material is drawn until both are complete.
     // On desktop WebGL 2, load compact relief/closeup detail sheets (~4.2 MB,
     // 4x fewer RGBA pixels) for fast first-frame startup, then seamlessly upgrade
-    // to full-resolution detail sheets in the background after arrival.
+    // to full-resolution detail sheets in the background after arrival. If compact
+    // detail assets fail, fall back directly to full-resolution detail sheets.
     const progressiveDetails=!this.native&&!compact&&!inside;
     const geometry=Promise.all([readCampus(),unpack(afternoon?'afternoon':'light')])
       .then(([world,bounce])=>this.build(world,bounce,afternoon,threaded,inside));
-    const [,palette,compactDetails,visitors,crowns,outside]=await Promise.all([
+    const [,palette,initialDetails,visitors,crowns,outside]=await Promise.all([
       geometry,loadPalette(compact,afternoon,this.textureWorker,(inside||progressiveDetails)&&!this.native),
-      progressiveDetails?loadDetails(true,this.textureWorker):Promise.resolve(null),
+      progressiveDetails
+        ? loadDetails(true,this.textureWorker)
+            .then(details=>({details,isCompact:true}))
+            .catch(()=>loadDetails(false,this.textureWorker).then(details=>({details,isCompact:false})))
+        : Promise.resolve(null),
       loadVisitors(compact),getImage(afternoon?'treeline-late':'treeline',compact),
       inside?null:this.outdoorAssets()
     ]);
     const {light}=this;
     if(this.software)palette.anisotropy=2;
     light.install(palette);
-    if(compactDetails){
-      light.surfaces(compactDetails);
-      this._needsFullDetails=true
+    if(initialDetails?.details){
+      light.surfaces(initialDetails.details);
+      this._needsFullDetails=initialDetails.isCompact;
+      this._detailRetries=0;
+      this._fullDetailsPromise=null;
+      this._detailTimer=0
     }
     light.visitors=visitors;
     light.crowns=loadCrowns(light,crowns);
@@ -358,26 +366,45 @@ export class Runtime{
     this.relocate(p);
     this.render(0,{force:true})
   }
-  scheduleFullDetails(){
-    if(!this._needsFullDetails||this._upgradingDetails||this.cancelled)return;
-    this._upgradingDetails=true;
-    const run=()=>{
-      if(this.cancelled||!this._needsFullDetails)return;
-      loadDetails(false,this.textureWorker).then(details=>{
+  ensureFullDetails(loader=loadDetails){
+    if(!this._needsFullDetails||this.cancelled)return Promise.resolve(true);
+    if(this._fullDetailsPromise)return this._fullDetailsPromise;
+    if(this._detailTimer){clearTimeout(this._detailTimer);this._detailTimer=0}
+    const p=this._fullDetailsPromise=Promise.resolve()
+      .then(()=>loader(false,this.textureWorker))
+      .then(details=>{
         if(this.cancelled){
-          details?.reliefMap?.dispose();
-          details?.closeTex?.dispose();
-          return;
+          details?.reliefMap?.dispose?.();
+          details?.closeTex?.dispose?.();
+          return false
         }
         this._needsFullDetails=false;
+        this._detailRetries=0;
+        this._fullDetailsPromise=null;
         this.light.surfaces(details);
-        this.force=true
-      }).catch(err=>{
-        this._upgradingDetails=false;
-        console.warn('Background full detail texture upgrade failed',err)
+        this.force=true;
+        return true
       })
-    };
-    setTimeout(()=>{
+      .catch(err=>{
+        if(this._fullDetailsPromise===p)this._fullDetailsPromise=null;
+        console.warn('Background full detail texture upgrade failed',err);
+        if(!this.cancelled&&this._needsFullDetails&&(this._detailRetries||0)<3){
+          const delays=[3000,8000,15000];
+          const delay=delays[this._detailRetries++];
+          this._detailTimer=setTimeout(()=>{
+            this._detailTimer=0;
+            this.ensureFullDetails(loader)
+          },delay)
+        }
+        return false
+      });
+    return p
+  }
+  scheduleFullDetails(loader=loadDetails){
+    if(!this._needsFullDetails||this._fullDetailsPromise||this._detailTimer||this.cancelled)return;
+    this._detailTimer=setTimeout(()=>{
+      this._detailTimer=0;
+      const run=()=>this.ensureFullDetails(loader);
       if(typeof requestIdleCallback==='function')requestIdleCallback(run,{timeout:2000});
       else run()
     },1200)

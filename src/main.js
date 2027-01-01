@@ -1530,7 +1530,10 @@ async function save(){
   if(view!=='photo'||save.busy)return;
   save.busy=true;
   try{
-    if(game.rays.enabled)await Promise.all([game.rays.ready(),game.native?.optics.rays.prepare()]);
+    const waits=[];
+    if(game.rays.enabled)waits.push(game.rays.ready(),game.native?.optics.rays.prepare());
+    if(game.ensureFullDetails)waits.push(game.ensureFullDetails());
+    if(waits.length)await Promise.all(waits);
     if(view!=='photo')return;
     const line=game.fishing.line;
     const subject=game.fishing.photoCatch&&line.phase==='landed'?
