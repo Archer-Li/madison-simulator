@@ -147,16 +147,25 @@ export class Runtime{
     const threaded=typeof Worker!=='undefined'&&ram>=3&&params.get('stream')!=='sync';
     // While the texture worker is decoding, the main thread can already
     // build the campus. No material is drawn until both are complete.
+    // On desktop WebGL 2, load compact relief/closeup detail sheets (~4.2 MB,
+    // 4x fewer RGBA pixels) for fast first-frame startup, then seamlessly upgrade
+    // to full-resolution detail sheets in the background after arrival.
+    const progressiveDetails=!this.native&&!compact&&!inside;
     const geometry=Promise.all([readCampus(),unpack(afternoon?'afternoon':'light')])
       .then(([world,bounce])=>this.build(world,bounce,afternoon,threaded,inside));
-    const [,palette,visitors,crowns,outside]=await Promise.all([
-      geometry,loadPalette(compact,afternoon,this.textureWorker,inside&&!this.native),
+    const [,palette,compactDetails,visitors,crowns,outside]=await Promise.all([
+      geometry,loadPalette(compact,afternoon,this.textureWorker,(inside||progressiveDetails)&&!this.native),
+      progressiveDetails?loadDetails(true,this.textureWorker):Promise.resolve(null),
       loadVisitors(compact),getImage(afternoon?'treeline-late':'treeline',compact),
       inside?null:this.outdoorAssets()
     ]);
     const {light}=this;
     if(this.software)palette.anisotropy=2;
     light.install(palette);
+    if(compactDetails){
+      light.surfaces(compactDetails);
+      this._needsFullDetails=true
+    }
     light.visitors=visitors;
     light.crowns=loadCrowns(light,crowns);
     if(this.outlook)light.setScene(this.outlook);
@@ -349,6 +358,30 @@ export class Runtime{
     this.relocate(p);
     this.render(0,{force:true})
   }
+  scheduleFullDetails(){
+    if(!this._needsFullDetails||this._upgradingDetails||this.cancelled)return;
+    this._upgradingDetails=true;
+    const run=()=>{
+      if(this.cancelled||!this._needsFullDetails)return;
+      loadDetails(false,this.textureWorker).then(details=>{
+        if(this.cancelled){
+          details?.reliefMap?.dispose();
+          details?.closeTex?.dispose();
+          return;
+        }
+        this._needsFullDetails=false;
+        this.light.surfaces(details);
+        this.force=true
+      }).catch(err=>{
+        this._upgradingDetails=false;
+        console.warn('Background full detail texture upgrade failed',err)
+      })
+    };
+    setTimeout(()=>{
+      if(typeof requestIdleCallback==='function')requestIdleCallback(run,{timeout:2000});
+      else run()
+    },1200)
+  }
   async arrive(p,progress,beforePrime){
     if(!this.outdoors)await this.prepareOutside();
     this.relocate(p);
@@ -357,7 +390,8 @@ export class Runtime{
     this.player.camera(this.camera,this.settings.reduce);
     await this.stream.prime(this.state.x,this.state.z,this.camera,progress);
     this.render(0,{force:true,primed:true});
-    this.frames?.submit()
+    this.frames?.submit();
+    this.scheduleFullDetails()
   }
   // Without a choice, look the way friends already see this player.
   get character(){return this.settings.character??defaultCharacter(this.friends?.room?.seat)}

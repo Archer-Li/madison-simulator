@@ -387,9 +387,12 @@ export class Light {
   surfaces({reliefMap,closeTex}){
     if(!reliefMap||!closeTex)return;
     if(this.software){reliefMap.anisotropy=1;closeTex.anisotropy=2}
+    const prevRelief=this.u.reliefMap.value,prevClose=this.u.closeTex.value;
     this.u.reliefMap.value=reliefMap;
     this.u.closeTex.value=closeTex;
-    Object.assign(this.u.palette.value.userData,{reliefMap,closeTex})
+    Object.assign(this.u.palette.value.userData,{reliefMap,closeTex});
+    if(prevRelief&&prevRelief!==reliefMap)prevRelief.dispose();
+    if(prevClose&&prevClose!==closeTex)prevClose.dispose()
   }
   orient(afternoon,direction=BAKED_SUN[afternoon?'afternoon':'morning']){
     this.sun.set(...direction).normalize()

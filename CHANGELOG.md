@@ -8,6 +8,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ## [Unreleased]
 
 ### Performance
+- Progressive detail texture upgrade on desktop WebGL 2: load compact relief and close-up atlases (~4.2 MB, 4× fewer RGBA pixels) for first-frame startup, then upgrade seamlessly to full-resolution detail atlases in the background after arrival.
 - Load five games near their venues or on launch, keeping them out of the initial Pages download (#339).
 - On GitHub Pages, load interiors and motorcycle models when needed and keep recent versions available for open tabs (#339).
 - Move campus geometry, street lookups, vegetation, lighting and WebGPU mesh preparation into browser-side Rust/WebAssembly with a JavaScript fallback (#438, #439).
