@@ -283,13 +283,19 @@ export class Runtime{
       if(typeof requestIdleCallback==='function')requestIdleCallback(()=>fn(),{timeout:delay+400});
       else setTimeout(fn,delay);
     };
-    // Stagger remaining non-spawn vehicle builds one per idle slice after frame 0.
-    idle(()=>{if(!this.cancelled)this.vehicles()},120);
-    // Defer WebGL shader precompilation until after the first frames settle so
-    // startup CPU cores are not saturated while priming districts.
-    if(!this.native){
-      setTimeout(()=>{if(!this.cancelled&&this.outdoors)warmupShaders(this)},900);
-    }
+    // Stagger remaining non-spawn vehicle builds one per idle slice after frame 0,
+    // then run WebGL shader warmup once deferred vehicles and visitors are ready
+    // so warmup never skips vehicle or visitor shaders.
+    idle(()=>{
+      if(this.cancelled)return;
+      const done=Promise.all([this.vehicles(),this.ensureVisitors()]);
+      if(!this.native){
+        done.then(()=>{
+          if(this.cancelled||!this.outdoors)return;
+          setTimeout(()=>{if(!this.cancelled&&this.outdoors)warmupShaders(this)},900)
+        })
+      }
+    },120);
   }
   prepareLake(predict=false){
     if(this.cancelled||!this.threaded||this.districts)return;
