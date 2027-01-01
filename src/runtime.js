@@ -61,7 +61,7 @@ const SUN_JUMP=.0027;
 export class Runtime{
   constructor(canvas,state,settings,audio,toast){
     Object.assign(this,{canvas,state,settings,audio,toast});
-    const backend=rendererOption(new URL(location.href),url=>history.replaceState(history.state,'',url));
+    const backend=this.backend=rendererOption(new URL(location.href),url=>history.replaceState(history.state,'',url));
     // Select one renderer per visit. Never probe WebGL on a WebGPU visit.
     this.nativeRequested=backend!=='webgl2'&&!!navigator.gpu;
     if(!this.nativeRequested)this.openGL();
@@ -85,7 +85,7 @@ export class Runtime{
     if(this.nativeRequested){
       try{
         const {openNative}=await import('./native-renderer.js');
-        this.native=await openNative(this.canvas,true)
+        this.native=await openNative(this.canvas,this.backend==='webgpu'||!!navigator.webdriver)
       }catch(error){console.warn('Using WebGL 2',error)}
       if(this.native){
         this.renderer=this.native;this.frames=this.native.gate;
@@ -100,20 +100,21 @@ export class Runtime{
       this.cancelled=true;
       this.releaseDistricts();
       if(this.native){
-        const native=this.native;
-        native.device.destroy();
-        if(native.context)native.recover(error);
-        else{
-          // Until getContext('webgpu') succeeds we can reuse the same
-          // canvas. Rebuild scenes so device-bound textures cannot leak.
-          console.warn('Using WebGL 2',error);
-          const next=new Runtime(this.canvas,this.state,this.settings,this.audio,this.toast);
-          next.nativeRequested=false;
-          if(!next.renderer)next.openGL();
-          next.q=next.quality();
-          next.outlook=this.outlook;
-          return next.prepare(inside)
+        const native=this.native,hasContext=!!native.context;
+        native.destroy();
+        if(hasContext){
+          native.recover(error);
+          return new Promise(()=>{})
         }
+        // Until getContext('webgpu') succeeds we can reuse the same
+        // canvas. Rebuild scenes so device-bound textures cannot leak.
+        console.warn('Using WebGL 2',error);
+        const next=new Runtime(this.canvas,this.state,this.settings,this.audio,this.toast);
+        next.nativeRequested=false;
+        if(!next.renderer)next.openGL();
+        next.q=next.quality();
+        next.outlook=this.outlook;
+        return next.prepare(inside)
       }
       throw error
     }

@@ -106,10 +106,10 @@ export class MeshCache{
     this.lawnBuffer=null;
     this.identity=this.upload(null,identity)
   }
-  upload(buffer,data,usage=GPUBufferUsage.VERTEX){
+  upload(buffer,data,usage=GPUBufferUsage.VERTEX,replace=false){
     const size=Math.ceil(data.byteLength/4)*4;
-    if(!buffer||buffer.size<size){
-      if(buffer){this.bytes-=buffer.size;buffer.destroy()}
+    if(!buffer||replace||buffer.size<size){
+      if(buffer)this.retire.push(buffer);
       this.bytes+=size;
       buffer=this.device.createBuffer({size,usage:usage|GPUBufferUsage.COPY_DST})
     }
@@ -127,11 +127,13 @@ export class MeshCache{
       const drop=()=>{
         if(r.users)return;
         if(r.shared&&--r.shared.users===0)r.shared.drop();
-        for(const b of [r.vertex,r.index,r.instances,r.depth])if(b){this.bytes-=b.size;b.destroy()}
+        for(const b of [r.vertex,r.index,r.instances,r.depth])if(b)this.retire.push(b);
+        r.vertex=r.index=r.instances=r.depth=null;
         this.cache.delete(key);key.removeEventListener('dispose',drop)
       };
       this.cache.set(key,r={drop});key.addEventListener('dispose',drop)
     }
+    r.frame=r.used;
     r.used=this.clock;
     return r
   }
@@ -140,7 +142,7 @@ export class MeshCache{
       const a=g.index.array;
       r.ref=g.index;r.rev=g.index.version;
       r.format=a.BYTES_PER_ELEMENT===4?'uint32':'uint16';
-      r.index=this.upload(r.index,a.BYTES_PER_ELEMENT===1?new Uint16Array(a):a,GPUBufferUsage.INDEX)
+      r.index=this.upload(r.index,a.BYTES_PER_ELEMENT===1?new Uint16Array(a):a,GPUBufferUsage.INDEX,r.frame===this.clock)
     }
   }
   mesh(g,depthOnly=false,cut=false){
@@ -166,7 +168,7 @@ export class MeshCache{
     if(lean){
       if(dirty){
         if(r.depth&&cut!==r.cut){this.retire.push(r.depth);r.depth=null}
-        r.depth=this.upload(r.depth,cut?packCutout(g):positions.array);
+        r.depth=this.upload(r.depth,cut?packCutout(g):positions.array,GPUBufferUsage.VERTEX,r.frame===this.clock);
         r.cut=cut;
         r.attrs=Object.entries(cut?g.attributes:{position:positions}).map(([key,ref])=>({key,ref,rev:revision(ref)}))
       }
@@ -177,7 +179,7 @@ export class MeshCache{
       }
       r.attrs=Object.entries(g.attributes).map(([key,ref])=>({key,ref,rev:revision(ref)}));
       r.heightDelta=g.attributes.heightDelta;
-      r.vertex=this.upload(r.vertex,pack(g))
+      r.vertex=this.upload(r.vertex,pack(g),GPUBufferUsage.VERTEX,r.frame===this.clock)
     }
     this.indices(g,r);
     return r
@@ -191,7 +193,7 @@ export class MeshCache{
         for(let k=0;k<16;k++)data[j+k]=m.array[i*16+k];
         data[j+16]=t?.getX(i)??1;data[j+17]=t?.getY(i)??1;data[j+18]=t?.getZ(i)??1;data[j+19]=motion?.getW(i)??1
       }
-      r.instances=this.upload(r.instances,data);
+      r.instances=this.upload(r.instances,data,GPUBufferUsage.VERTEX,r.frame===this.clock);
       r.mv=m.version;r.matrix=m;r.tint=t;r.tv=t?.version;r.count=o.count
     }
     return r.instances
@@ -212,6 +214,7 @@ export class MeshCache{
   }
   destroy(){
     for(const r of this.cache.values())r.drop();
+    this.flush();
     this.lawnBuffer?.destroy();this.identity.destroy()
   }
 }

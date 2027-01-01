@@ -35,7 +35,15 @@ export async function openNative(canvas,allowSoftware=false){
   const stats=new URLSearchParams(location.search).get('stats')==='1';
   const requiredFeatures=stats&&adapter.features.has('timestamp-query')?['timestamp-query']:[];
   const d=await adapter.requestDevice({requiredFeatures});
-  try{return new NativeRenderer(canvas,d,adapter.info)}
+  const info=adapter.info;
+  const meta={
+    vendor:info?.vendor||'',
+    architecture:info?.architecture||'',
+    device:info?.device||'',
+    description:info?.description||'',
+    isFallbackAdapter:!!(info?.isFallbackAdapter||adapter.isFallbackAdapter)
+  };
+  try{return new NativeRenderer(canvas,d,meta)}
   catch(error){d.destroy();throw error}
 }
 
@@ -47,7 +55,8 @@ class NativeRenderer{
     this.frames=0;this.errors=[];this.cache=new MeshCache(d);
     this.frustum=new Frustum();this.matrix=new Matrix4();this.inverse=new Matrix4();
     this.center=new Vector3();this.district=new DistrictView();
-    this.pages=[];this.cameraData=new Float32Array(stride*16/4);
+    this.pages=[];this.maxViews=32;this.cameraData=new Float32Array(stride*this.maxViews/4);
+    this.retire=[];
     // Keep room for the tackle overlay and ripples even in a full crowd.
     this.skin=new Float32Array((actorPoses+96)*16);
     this.poses=d.createBuffer({size:this.skin.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
@@ -159,7 +168,23 @@ class NativeRenderer{
     else c.update(g,g.camera,w,h,true);
     p.cluster(this.encoder,g.camera,w,h,c,this.timer)
   }
+  cameraGroup(buffer){
+    return this.device.createBindGroup({layout:this.p.layout,entries:[
+      {binding:0,resource:{buffer:this.cameras,size:cameraBytes}},
+      {binding:1,resource:{buffer,size:192}},
+      {binding:2,resource:{buffer:this.poses}}
+    ]})
+  }
   view(cam,mode){
+    if(this.views>=this.maxViews){
+      this.maxViews*=2;
+      const next=new Float32Array(stride*this.maxViews/4);
+      next.set(this.cameraData);
+      this.cameraData=next;
+      this.retire.push(this.cameras);
+      this.cameras=uniform(this.device,next.byteLength);
+      for(const page of this.pages)if(page)page.group=this.cameraGroup(page.buffer)
+    }
     const {game:g,cameraData:data}=this,u=g.light.u;
     const off=this.views++*stride,j=off/4;
     const vp=this.matrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
@@ -179,17 +204,16 @@ class NativeRenderer{
     g.landscape?.grade?.corner.toArray(data,j+140);
     data[j+142]=Math.max(1,Math.min(8,cam.projectionMatrix.elements[5]*.625));
     data[j+143]=g.q;
+    if(g.light.last&&u.shadowOrigin?.value){
+      const o=u.shadowOrigin.value;
+      data[j+59]=o.x;data[j+63]=o.y;data[j+67]=o.z;data[j+139]=1
+    }else data[j+139]=0;
     return off
   }
   page(id){
     if(this.pages[id])return this.pages[id];
-    const d=this.device,buffer=uniform(d,capacity*256);
-    const group=d.createBindGroup({layout:this.p.layout,entries:[
-      {binding:0,resource:{buffer:this.cameras,size:cameraBytes}},
-      {binding:1,resource:{buffer,size:192}},
-      {binding:2,resource:{buffer:this.poses}}
-    ]});
-    return this.pages[id]={group,buffer,data:new Float32Array(capacity*64)}
+    const buffer=uniform(this.device,capacity*256);
+    return this.pages[id]={group:this.cameraGroup(buffer),buffer,data:new Float32Array(capacity*64)}
   }
   draw(pass,list,scene,cam,view,shadow,receiver=null,eye=this.p){
     const {p,cache}=this;
@@ -218,9 +242,7 @@ class NativeRenderer{
       let next=receiver??waterside;
       if(!next){
         if(shadow)next=cut?(mesh.vertex?p.leaves:p.cutLean):mesh.vertex?p.shadow:p.lean;
-        else if(info.transparent)next=eye.glass[info.kind]??eye.transparent;
-        else if(a.jointIds&&info.kind!==8&&info.kind!==14)next=eye.opaque;
-        else next=eye.specialized[info.kind]??eye.opaque
+        else next=eye.getPipeline(info.kind,!!info.transparent)
       }
       if(next!==pipeline){
         pipeline=next;pass.setPipeline(next);last=null;
@@ -290,7 +312,7 @@ class NativeRenderer{
     }
     if(!cam.parent)cam.updateMatrixWorld();
     const view=this.view(cam,overlay?2:g.interior?1:0);
-    const opaque=[],alpha=[],leaves=[],lanterns=[],particles=particleState(g);
+    const opaque=[],alpha=[],leaves=[],lanterns=[],glows=[],particles=particleState(g);
     scene.traverseVisible(o=>{
       // Visiting anglers submit a non-indexed continuous line strip.
       const line=!shadow&&o.isLine&&o.material?.isLineBasicMaterial&&!o.isLineSegments&&!o.isLineLoop;
@@ -299,8 +321,9 @@ class NativeRenderer{
       if(!geo.attributes.position?.count||!geo.drawRange.count)return;
       const instances=o.isInstancedMesh?o.count:1;
       if(!instances||o.frustumCulled&&!this.frustum.intersectsObject(o))return;
-      if(outside&&geo.attributes.leafOrigin){leaves.push(o);return}
-      if(outside&&geo.attributes.emitter){lanterns.push(o);return}
+      if(o.name==='Lights at night'||(geo.attributes.source?.itemSize===4&&geo.attributes.tint)){if(outside)glows.push(o);return}
+      if(geo.attributes.leafOrigin){if(outside)leaves.push(o);return}
+      if(geo.attributes.emitter){if(outside)lanterns.push(o);return}
       const range=geo.drawRange;
       const total=(shadow?geo.userData.casterCount:null)??geo.index?.count??geo.attributes.position.count;
       const add=(m,start=0,length=total)=>{
@@ -346,6 +369,7 @@ class NativeRenderer{
       eye.details.draw(pass,g,leaves,lanterns,view)
     }
     this.draw(pass,alpha.sort(backToFront),scene,cam,view,false,null,eye);
+    if(outside&&glows.length)eye.details.drawGlow?.(pass,g,glows,view);
     if(outside)eye.spray.draw(pass,g);
     pass.end();
     if(ms)eye.coverage.resolve(encoder,this.z);
@@ -379,6 +403,9 @@ class NativeRenderer{
     this.p.post.draw(encoder,this.hdr,present?this.context.getCurrentTexture().createView():null,
       this.optics.u.exposure.value,g.settings.bloom!==false,this.color.width,this.color.height,this.timer,
       this.optics.temporal,this.foreground);
+    for(const old of this.retire){
+      d.queue.writeBuffer(old,0,this.cameraData,0,Math.min(this.views*stride,old.size)/4)
+    }
     d.queue.writeBuffer(this.cameras,0,this.cameraData,0,this.views*stride/4);
     for(let i=0;i*capacity<this.count;i++){
       const page=this.pages[i];
@@ -387,9 +414,30 @@ class NativeRenderer{
     if(this.bones)d.queue.writeBuffer(this.poses,0,this.skin,0,16*this.bones);
     this.cache.uploadLawn();
     this.timer?.resolve(encoder);
-    d.queue.submit([encoder.finish()]);this.timer?.read();this.cache.flush();this.frames++;this.pending++;
+    d.queue.submit([encoder.finish()]);
+    for(const old of this.retire)old.destroy();
+    this.retire.length=0;
+    this.timer?.read();this.cache.flush();this.frames++;this.pending++;
     d.queue.onSubmittedWorkDone().then(()=>this.pending--,()=>this.pending--);
     this.encoder=null
+  }
+  destroy(){
+    if(this.destroyed)return;
+    this.destroyed=true;
+    this.p?.destroy();
+    this.optics.rays.release();
+    this.optics.temporal.destroy();
+    this.cache.destroy();
+    this.motorcycle?.uniform?.destroy();
+    for(const page of this.pages)page?.buffer?.destroy();
+    this.pages.length=0;
+    for(const old of this.retire)old.destroy();
+    this.retire.length=0;
+    this.cameras?.destroy();this.poses?.destroy();
+    this.color?.destroy();this.depth?.destroy();this.overlayDepth?.destroy();
+    this.atlas?.destroy();this.casters?.destroy();
+    this.context?.unconfigure?.();
+    this.device.destroy()
   }
 }
 

@@ -41,37 +41,40 @@ export async function pipelines(d,game,format){
     const errors=info.messages.filter(m=>m.type==='error');
     if(errors.length)throw Error(errors.map(m=>m.lineNum+' '+m.message).join('\n'))
   }
-  function pipeline(label,bind,vertex,fragment,compare='less-equal',write=true,blend,constants,count=1){
+  function pipelineDescriptor(label,bind,vertex,fragment,compare='less-equal',write=true,blend,constants,count=1){
     const depthOnly=!fragment||fragment==='cut';
     const cover=count===4&&[2,3,4,5,20,21].includes(constants?.surfaceKind);
-    return d.createRenderPipelineAsync({label,layout:bind,
+    return {label,layout:bind,
       multisample:{count,alphaToCoverageEnabled:cover},
-      vertex:{module,entryPoint:vertex,constants:constants?.surfaceKind===8||constants?.surfaceKind===14?undefined:constants,buffers:vertex==='triangle'?[]:
+      vertex:{module,entryPoint:vertex,constants,buffers:vertex==='triangle'?[]:
         vertex==='cutLean'?[{arrayStride:20,attributes:[vertexBuffers[0].attributes[0],
           {shaderLocation:1,offset:12,format:'float16x4'}]},vertexBuffers[1]]:
         label==='Position casters'?[{arrayStride:12,attributes:[vertexBuffers[0].attributes[0]]},vertexBuffers[1]]:vertexBuffers},
       depthStencil:{format:'depth24plus',depthWriteEnabled:write,depthCompare:compare},
-      fragment:vertex==='snackDepth'?undefined:{module,entryPoint:fragment||'solidCaster',constants:cover?{...constants,coverEdges:true}:constants,targets:depthOnly?[{format:'r8unorm'}]:[{format:'rgba16float',blend}]}})
+      fragment:vertex==='snackDepth'?undefined:{module,entryPoint:fragment||'solidCaster',constants:cover?{...constants,coverEdges:true}:constants,targets:depthOnly?[{format:'r8unorm'}]:[{format:'rgba16float',blend}]}}
+  }
+  function pipeline(label,bind,vertex,fragment,compare='less-equal',write=true,blend,constants,count=1){
+    return d.createRenderPipelineAsync(pipelineDescriptor(label,bind,vertex,fragment,compare,write,blend,constants,count))
   }
   const main=make(surface.layout,lighting);
-  async function eye(count){
+  async function eye(count,full=true){
     const specialized={},glass={};
-    const hot=[0,1,2,3,4,5,12,25,28];
-    // The generic fragment handles every building, vehicle and character.
-    // Avoid that register footprint on the multisampled main target. Keep
-    // dynamic vertex skinning for actors, and separate transparent blends.
-    if(count===4)hot.push(7,8,9,10,11,13,14,15,18,19,20,21,24,26,27,29);
-    const variants=hot.map(async surfaceKind=>{
-      specialized[surfaceKind]=await pipeline('Surface '+surfaceKind,main,'vertex','fragment','less-equal',true,undefined,{surfaceKind},count)
-    });
-    if(count===4)for(const surfaceKind of [0,8,9,10,11,12,13,15,16,17,18,24,25,30,60,61]){
+    // Always specialize every scene pipeline by surfaceKind. Compiling the
+    // unspecialized uber-shader expands to ~467 KB MSL and crashes Apple M3's
+    // Metal compiler. Pre-warm common finite opaque/transparent kinds in
+    // parallel, and lazily compile any remaining specialized kind on demand.
+    const hot=[0,1,2,3,4,5,7,8,9,10,11,12,13,14,19,20,21,24,25,26,27,28,29];
+    const clearKinds=full?[0,8,9,10,11,12,13,15,16,17,18,24,25,30,60,61]:[0];
+    const variants=hot.map(surfaceKind=>
+      pipeline('Surface '+surfaceKind,main,'vertex','fragment','less-equal',true,undefined,{surfaceKind},count)
+        .then(program=>{specialized[surfaceKind]=program})
+    );
+    for(const surfaceKind of clearKinds){
       variants.push(pipeline('Transparent '+surfaceKind,main,'vertex','fragment','less-equal',false,alpha,{surfaceKind},count)
         .then(program=>{glass[surfaceKind]=program}))
     }
     variants.push(createOutlook(d,main,alpha,count).then(views=>Object.assign(specialized,views)));
-    const [opaque,transparent,skyPass,spray,details,waterfront]=await Promise.all([
-      pipeline('Campus',main,'vertex','fragment','less-equal',true,undefined,undefined,count),
-      pipeline('Glass',main,'vertex','fragment','less-equal',false,alpha,undefined,count),
+    const [skyPass,spray,details,waterfront]=await Promise.all([
       d.createRenderPipelineAsync({label:'Sky',layout:make(sky.layout),multisample:{count},
         vertex:{module:skyModule,entryPoint:'triangle'},
         depthStencil:{format:'depth24plus',depthWriteEnabled:false,depthCompare:'less-equal'},
@@ -79,26 +82,45 @@ export async function pipelines(d,game,format){
       createSpray(d,count),createDetails(d,game,surface,layout,lighting,module,count),
       createWaterfront(d,main,alpha,count),...variants
     ]);
-    return {opaque,transparent,skyPass,spray,details,waterfront,specialized,glass}
+    function getPipeline(kind,transparent){
+      const table=transparent?glass:specialized;
+      let program=table[kind];
+      if(!program){
+        program=d.createRenderPipeline(pipelineDescriptor(
+          (transparent?'Transparent ':'Surface ')+kind,main,'vertex','fragment',
+          'less-equal',!transparent,transparent?alpha:undefined,{surfaceKind:kind},count
+        ));
+        table[kind]=program
+      }
+      return program
+    }
+    return {opaque:specialized[0],transparent:glass[0],skyPass,spray,details,waterfront,specialized,glass,getPipeline}
   }
+  const wantHigh=game.q===2&&!game.software&&!game.compact;
+  let high,pending;
+  const lakePromise=createLakePass(d,layout,lighting,sky);
+  const highPromise=wantHigh?Promise.all([eye(4,true),createCoverage(d),lakePromise.then(l=>l.prepareHigh())]).then(([passes,coverage])=>{
+    high={...passes,coverage};
+    return high
+  }):null;
+  if(highPromise)pending=highPromise;
   const [base,snackDepth,clear,shadow,lean,leaves,cutLean,post,weather,lake,contact,classify]=await Promise.all([
-    eye(1),pipeline('Meal shadow',make(),'snackDepth'),
+    eye(1,!wantHigh),pipeline('Meal shadow',make(),'snackDepth'),
     pipeline('Clear cascade',make(),'triangle',null,'always'),
     pipeline('Casters',make(),'shadow'),pipeline('Position casters',make(),'shadow'),
     pipeline('Cutout casters',make(surface.layout),'cutFull','cut'),
     pipeline('Compact cutout casters',make(surface.layout),'cutLean','cut'),
-    createPost(d,format),createWeather(d,'rgba16float'),createLakePass(d,layout,lighting,sky),createContact(d),
+    createPost(d,format),createWeather(d,'rgba16float'),lakePromise,createContact(d),
     d.createComputePipelineAsync({layout:'auto',compute:{
-      module:d.createShaderModule({code:clusterWGSL}),entryPoint:'classify'}})
+      module:d.createShaderModule({code:clusterWGSL}),entryPoint:'classify'}}),
+    highPromise
   ]);
-  let high,pending;
   async function prepareHigh(){
-    return pending??=Promise.all([eye(4),createCoverage(d),lake.prepareHigh()]).then(([passes,coverage])=>{
+    return pending??=Promise.all([eye(4,true),createCoverage(d),lake.prepareHigh()]).then(([passes,coverage])=>{
       high={...passes,coverage};
       return high
     })
   }
-  if(game.q===2&&!game.software&&!game.compact)await prepareHigh();
   const sampler=d.createSampler({compare:'less-equal',magFilter:'linear',minFilter:'linear'});
   const buffer=(size,usage=GPUBufferUsage.STORAGE)=>d.createBuffer({size,usage:usage|GPUBufferUsage.COPY_DST});
   const lights=buffer(maxEmitters*48),bins=buffer(16*12*12*6*4),view=buffer(96,GPUBufferUsage.UNIFORM);

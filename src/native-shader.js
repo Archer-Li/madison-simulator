@@ -94,7 +94,8 @@ fn sliceShadow(k:u32,p:vec3f,n:vec3f)->f32{
 }
 fn visibility(world:vec3f,normal:vec3f)->f32{
   if(frame.counts.w==1.||frame.counts.w==2.){return 1.;}
-  let distanceToEye=distance(world,frame.eyeTime.xyz);
+  let origin=select(frame.eyeTime.xyz,vec3f(frame.maps[0][0].w,frame.maps[0][1].w,frame.maps[0][2].w),frame.wind.w>.5);
+  let distanceToEye=distance(world,origin);
   let ends=vec4f(${ranges.join(',')});
   let begins=vec4f(${fadeStarts.join(',')});
   if(distanceToEye>=ends.w){return 1.;}
@@ -126,7 +127,7 @@ fn localLights(world:vec3f,n:vec3f)->vec3f{
   let street=streetLight(world,n);
   if(frame.counts.z==0.){return street;}
   let clip=frame.vp*vec4f(world,1.);
-  if(clip.w<=0.||clip.w>122.){return vec3f(0.);}
+  if(clip.w<=0.||clip.w>122.){return street;}
   let cell=vec2u(clamp((clip.xy/clip.w+.999999)*vec2f(8.,6.),vec2f(0.),vec2f(15.,11.)));
   let z=min(11u,u32(2.*log2(max(3.,clip.w)/3.)));
   let start=6u*(cell.x+16u*(cell.y+12u*z));
@@ -201,7 +202,7 @@ fn grassWorld(v:Vertex,base:vec3f)->vec3f{
     return p+vec3f(sway.x,0.,sway.y);
   }
   let st=(p.xz-frame.lawnInfo.xy)*.5;
-  let h=textureLoad(lawnGrid,vec2i(floor(st)),0);
+  let h=textureLoad(lawnGrid,clamp(vec2i(floor(st)),vec2i(0),vec2i(23)),0);
   let f=fract(st);
   let a=1.-f.x-f.y;
   let height=select(dot(vec3f(1.-f.y,1.-f.x,-a),h.yzw),dot(vec3f(a,f),h.xyz),a>=0.);
@@ -232,11 +233,11 @@ fn sceneVertex(v:Vertex)->Vary{
   if(kind==65.){return wispVertex(v);}
   var m=obj.model;
   if(obj.fade.w>0.){m=m*mat4x4f(v.x,v.y,v.z,v.t);}
-  if(surfaceKind<0&&kind==8.&&obj.fade.y>0.){return visitorVertex(v,m);}
+  if(kind==8.&&obj.fade.y>0.){return visitorVertex(v,m);}
   var tint=v.coat.rgb;
-  if(surfaceKind<0&&obj.fade.y>0.&&(kind==14.||kind==62.)){
+  if(obj.fade.y>0.&&(kind==14.||kind==62.)){
     m=m*poses[u32(obj.fade.y)-1u+u32(round(v.hinge.x))];
-  }else if(surfaceKind<0&&obj.fade.y>0.){
+  }else if(obj.fade.y>0.){
     let index=u32(obj.fade.y)-1u;
     let pair=vec2u(v.hinge.xy);
     let w=vec4f(tint,v.hinge.z);
