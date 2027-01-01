@@ -141,6 +141,8 @@ export class VoiceController{
     this.radioSeq=0;
     this.radioCaptureNode=null;
     this.radioSilentSink=null;
+    this.radioRtcDest=null;
+    this.radioRtcTrack=null;
     this.radioRtcGate=null;
     this.radioCapturing=null;
     this.onMuteSync=null;
@@ -527,9 +529,6 @@ export class VoiceController{
     if(this.rtcGate&&this.mixer.ctx){
       this.rtcGate.gain.setTargetAtTime(open?1:0,this.mixer.ctx.currentTime,0.015)
     }
-    if(this.room&&!this.room.public){
-      this.room.setMicActive?.(open);
-    }
     this.syncRadioBroadcast();
     if(nextSpeaking!==this.speaking){
       this.speaking=nextSpeaking;
@@ -571,44 +570,47 @@ export class VoiceController{
       }
       return
     }
-    // Friend Rooms (WebRTC): mix vehicle radio into the shared MediaStreamDestination
-    // even when the player has never enabled their microphone.
+    // Friend Rooms (WebRTC): fail closed on simultaneous mic + PA so team-only
+    // microphone audio can never share a MediaStreamTrack with public PA routing.
+    const micOpen=this.canTransmit();
+    const radioOnly=tx&&!micOpen;
     const ctx=this.audio?.ctx||this.mixer.ctx;
-    if(tx&&ctx&&ctx.state!=='closed'&&typeof ctx.createMediaStreamDestination==='function'){
-      if(!this.rtcDest){
-        this.rtcDest=ctx.createMediaStreamDestination();
-        this.rtcTrack=this.rtcDest.stream.getAudioTracks()[0]||null;
-        if(this.micSource&&!this.rtcGate){
-          const gate=ctx.createGain();
-          gate.gain.value=this.canTransmit()?1:0;
-          this.micSource.connect(gate);
-          gate.connect(this.rtcDest);
-          this.rtcGate=gate
-        }
+    if(radioOnly&&ctx&&ctx.state!=='closed'&&typeof ctx.createMediaStreamDestination==='function'){
+      if(!this.radioRtcDest){
+        this.radioRtcDest=ctx.createMediaStreamDestination();
+        this.radioRtcTrack=this.radioRtcDest.stream.getAudioTracks()[0]||null;
       }
       if(!this.radioRtcGate){
         try{
           const gate=ctx.createGain();
           gate.gain.value=1;
           this.radioNode.connect(gate);
-          gate.connect(this.rtcDest);
+          gate.connect(this.radioRtcDest);
           this.radioRtcGate=gate
         }catch{}
       }else{
         this.radioRtcGate.gain.setTargetAtTime(1,ctx.currentTime,0.015)
       }
-      if(this.rtcTrack&&this.room.localAudioTrack!==this.rtcTrack){
-        this.room.setLocalAudioTrack?.(this.rtcTrack)
+      if(this.room.localAudioTrack&&this.room.localAudioTrack!==this.radioRtcTrack){
+        this.room.setLocalAudioTrack?.(null)
       }
-      this.room.setRadioState?.(this.radioMode,this.radioRange)
+      this.room.setMicActive?.(false);
+      this.room.setRadioState?.(this.radioMode,this.radioRange);
+      if(this.radioRtcTrack&&this.room.localAudioTrack!==this.radioRtcTrack){
+        this.room.setLocalAudioTrack?.(this.radioRtcTrack)
+      }
     }else{
       if(this.radioRtcGate&&ctx&&ctx.state!=='closed'){
         this.radioRtcGate.gain.setTargetAtTime(0,ctx.currentTime,0.015)
       }
       this.room.setRadioState?.('',0);
-      if(!this.micTrack&&this.room.localAudioTrack===this.rtcTrack){
+      const micTrack=micOpen?(this.rtcTrack||this.micTrack):null;
+      if(micTrack){
+        if(this.room.localAudioTrack!==micTrack)this.room.setLocalAudioTrack?.(micTrack)
+      }else if(this.room.localAudioTrack===this.radioRtcTrack){
         this.room.setLocalAudioTrack?.(null)
       }
+      this.room.setMicActive?.(micOpen)
     }
   }
   async startRadioCapture(ctx){
@@ -623,8 +625,8 @@ export class VoiceController{
       if(packet)this.room.sendVoice(packet)
     };
     const ok=await loadWorklet(ctx);
-    if(this.radioCapturing===token)this.radioCapturing=null;
     if(!stillValid())return;
+    this.radioCapturing=null;
     if(ok&&typeof AudioWorkletNode==='function'){
       try{
         const node=new AudioWorkletNode(ctx,WORKLET_NAME,{
@@ -679,6 +681,11 @@ export class VoiceController{
     }
     if(this.radioSilentSink){try{this.radioSilentSink.disconnect()}catch{}this.radioSilentSink=null}
     if(this.radioRtcGate){try{this.radioRtcGate.disconnect()}catch{}this.radioRtcGate=null}
+    if(this.radioRtcDest){
+      for(const track of this.radioRtcDest.stream.getTracks()){try{track.stop()}catch{}}
+      this.radioRtcDest=null
+    }
+    this.radioRtcTrack=null
   }
   computeLocalSpeaking(now){
     return this.canTransmit()&&now<this.vadUntil

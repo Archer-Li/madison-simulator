@@ -199,23 +199,21 @@ export class FriendRoom{
     const local=state&&this.status==='live'&&this.localAudioTrack?
       {x:state.x,z:state.z,y:state.foot??0,interior}:null;
     const inTeam=this.teamMembers.size>=2;
-    const hasRadio=this.radioRange>0&&!!this.radioMode;
-    const hasMic=this.micActive||!hasRadio;
+    // Radio-only PA routes strictly by vehicle radio range (never bypassing distance for teammates).
+    // When mic is active (or radio is off), route strictly by team/proximity voice privacy rules.
+    const radioOnly=!this.micActive&&this.radioRange>0&&!!this.radioMode;
     for(const [id,link] of this.connections){
       const peer=this.peers.get(id);
       let send=false;
       if(local){
         const last=peer?.motion.samples.at(-1);
         const fresh=!!(last&&now-peer.voiceAt<2200);
-        if(hasRadio&&fresh&&radioMix(local,last,this.radioMode).audible){
+        if(radioOnly){
+          send=!!(fresh&&radioMix(local,last,this.radioMode).audible)
+        }else if(inTeam&&this.teamMembers.has(id)){
           send=true
-        }
-        if(!send&&hasMic){
-          if(inTeam&&this.teamMembers.has(id)){
-            send=true
-          }else if(!inTeam||this.voiceScope==='all'){
-            send=!!(fresh&&voiceMix(local,last).audible)
-          }
+        }else if(!inTeam||this.voiceScope==='all'){
+          send=!!(fresh&&voiceMix(local,last).audible)
         }
       }
       const track=send?this.localAudioTrack:null;

@@ -35,7 +35,7 @@ function tuner(){
     <div class="radio-library">
       <button id="radio-add" title="Choose files or drop them on the tuner">${icon('Plus',16)}Add music</button>
       <button id="radio-clear" title="Clear playlist" hidden>Clear</button>
-      <button id="radio-broadcast" aria-pressed="true" title="Broadcast radio music to nearby players">PA</button>
+      <button id="radio-broadcast" aria-pressed="false" title="Broadcast radio music to nearby players">Private</button>
       <button id="radio-queue" aria-controls="radio-tracks" aria-expanded="false" hidden>Queue</button>
     </div>
     <input id="radio-files" type="file" multiple accept=".mp3,.m4a,.ogg,.wav,.flac" hidden>
@@ -51,7 +51,7 @@ export class VehicleRadio{
     this.tracks=(globalThis.MENDOTA_RADIO||[]).filter(t=>t.src.startsWith('data:audio/'));
     this.index=0;
     this.on=false;
-    this.broadcast=true;
+    this.broadcast=false;
     this.vehicleMode='';
     const button=this.button=document.createElement('button');
     button.id='radio-button';button.className='glass';button.hidden=true;
