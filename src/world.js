@@ -130,7 +130,7 @@ export class World{
     ws.onmessage=event=>{
       if(event.data instanceof ArrayBuffer){
         const packet=unpackServerVoiceFrame(event.data);
-        if(packet)this.onVoice?.(packet.senderId,packet.seq,packet.payload);
+        if(packet)this.onVoice?.(packet.senderId,packet.seq,packet.payload,packet.codec);
         return
       }
       let data;

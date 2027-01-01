@@ -10,8 +10,13 @@ import {
   VOICE_FRAME_SAMPLES,
   VOICE_VERSION,
   VOICE_CODEC_ULAW,
+  VOICE_CODEC_RADIO,
   VOICE_CLIENT_HEADER,
   VOICE_SERVER_HEADER,
+  RADIO_HOTDOG_RANGE,
+  RADIO_VEHICLE_RANGE,
+  radioRangeFor,
+  radioMix,
   SpatialVoiceMixer,
   voiceMix,
   encodeUlaw,
@@ -168,8 +173,20 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
   assert.equal(packVoiceFrame(1,new Uint8Array(961)),null);
   const badVer=new Uint8Array(pkt);badVer[0]=9;
   assert.equal(unpackClientVoiceFrame(badVer),null);
-  const badCodec=new Uint8Array(pkt);badCodec[3]=2;
+  const badCodec=new Uint8Array(pkt);badCodec[3]=99;
   assert.equal(unpackClientVoiceFrame(badCodec),null);
+  // Vehicle radio broadcast codec (VOICE_CODEC_RADIO) packs and unpacks cleanly.
+  const radioPkt=packVoiceFrame(0x2345,payload,VOICE_CODEC_RADIO);
+  assert.equal(radioPkt.length,VOICE_CLIENT_HEADER+VOICE_FRAME_SAMPLES);
+  const unpackedRadio=unpackClientVoiceFrame(radioPkt);
+  assert.equal(unpackedRadio.codec,VOICE_CODEC_RADIO);
+  assert.equal(unpackedRadio.seq,0x2345);
+  const srvRadioBuf=new Uint8Array(4+radioPkt.length);
+  new DataView(srvRadioBuf.buffer).setUint32(0,77,true);
+  srvRadioBuf.set(radioPkt,4);
+  const srvRadio=unpackServerVoiceFrame(srvRadioBuf.buffer);
+  assert.equal(srvRadio.senderId,77);
+  assert.equal(srvRadio.codec,VOICE_CODEC_RADIO);
   const badSender=new Uint8Array(serverBuf);
   new DataView(badSender.buffer).setUint32(0,0,true);
   assert.equal(unpackServerVoiceFrame(badSender),null);
@@ -539,4 +556,44 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
   }
 }
 
-console.log('Spatial voice attenuation, stereo pan, floor/interior isolation, mu-law SNR, packet framing, volume mix, adaptive VAD and audio SDP checks passed.');
+// 9. Vehicle radio PA ranges (Hot Dog Mobile 50 m, car/moto 5 m) and Hot Dog jingle suppression.
+{
+  assert.equal(RADIO_HOTDOG_RANGE,50);
+  assert.equal(RADIO_VEHICLE_RANGE,5);
+  assert.equal(radioRangeFor('hotdog'),50);
+  assert.equal(radioRangeFor('car'),5);
+  assert.equal(radioRangeFor('moto'),5);
+  assert.equal(radioRangeFor('walk'),0);
+
+  const listener={x:0,y:0,z:0,yaw:0,interior:0};
+  assert.equal(radioMix(listener,{x:4,y:0,z:0,interior:0},'hotdog').gain,1);
+  assert.equal(radioMix(listener,{x:45,y:0,z:0,interior:0},'hotdog').audible,true);
+  assert.equal(radioMix(listener,{x:50,y:0,z:0,interior:0},'hotdog').audible,false);
+
+  for(const mode of ['car','moto']){
+    assert.equal(radioMix(listener,{x:1,y:0,z:0,interior:0},mode).gain,1,`${mode} full at 1 m`);
+    assert.equal(radioMix(listener,{x:4,y:0,z:0,interior:0},mode).audible,true,`${mode} audible at 4 m`);
+    assert.equal(radioMix(listener,{x:5,y:0,z:0,interior:0},mode).audible,false,`${mode} silent at 5 m`);
+    assert.equal(radioMix(listener,{x:10,y:0,z:0,interior:0},mode).audible,false,`${mode} silent at 10 m`);
+  }
+
+  const mockCtx={
+    state:'running',currentTime:1,destination:{},listener:{},
+    createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v}},connect(){},disconnect(){}}},
+    createBuffer(_ch,len,rate){return {duration:len/rate,copyToChannel(){}}},
+    createBufferSource(){return {connect(){},disconnect(){},start(){}}}
+  };
+  const vc=new VoiceController({audio:{ctx:mockCtx,enabled:true}});
+  const room={public:true,closed:false,voiceSupported:true,setVoiceListen(){},sendVoice(){}};
+  vc.attach(room);
+  await vc.mixer.ensureContext();
+  assert.equal(vc.hotdogRadioActive,false);
+  vc.receiveWorldVoice(42,1,new Uint8Array(VOICE_FRAME_SAMPLES).fill(0xff),VOICE_CODEC_RADIO);
+  const poses=new Map([['42',{x:20,y:0,z:0,mode:'hotdog',interior:0}]]);
+  vc.update(listener,poses,null);
+  assert.equal(vc.hotdogRadioActive,true,'remote Hot Dog Mobile radio must flag hotdogRadioActive');
+  assert.equal(vc.isPeerSpeaking('42'),false,'vehicle radio must not light up mic speaking indicator');
+  vc.dispose();
+}
+
+console.log('Spatial voice attenuation, stereo pan, floor/interior isolation, mu-law SNR, packet framing, volume mix, adaptive VAD, vehicle radio PA and audio SDP checks passed.');

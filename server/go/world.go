@@ -51,7 +51,7 @@ type view struct {
 
 type player struct {
 	stamp
-	x, z, y, interior int
+	x, z, y, interior, mode int
 	row               []byte // [id, frame], encoded once for all observers
 	out               chan []byte
 	chat              chan []byte
@@ -152,7 +152,7 @@ func (w *world) move(p *player, frame []int) bool {
 		w.hotdog.driver = 0
 		w.hotdogIdleSince = now
 	}
-	p.seq, p.x, p.z, p.y, p.interior = frame[0], frame[1], frame[2], frame[3], frame[8]
+	p.seq, p.x, p.z, p.y, p.interior, p.mode = frame[0], frame[1], frame[2], frame[3], frame[8], frame[5]
 	w.updateVoiceGrid(p)
 	p.onFoot = frame[5] == 0 && frame[8] == 0 && frame[12] == 0
 	if w.hunt.includes(p) && !w.hunt.eligible(p, now) {
