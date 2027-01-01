@@ -258,18 +258,26 @@ export async function createDetails(d,game,surface,layout,lighting,module,count=
         }
       }
     }
-    if(lanterns.length){
-      pass.setPipeline(halo);
-      for(const {geometry:g} of lanterns){
-        if(!g.instanceCount||!g.attributes.source||!g.attributes.tint)continue;
-        pass.setVertexBuffer(0,instance(g,g.attributes.source));
-        pass.setVertexBuffer(1,instance(g,g.attributes.tint));
-        pass.draw(4,g.instanceCount);
-        renderer.info.render.calls++
-      }
+    if(lanterns.length)drawGlow(pass,game,lanterns,view)
+  }
+  function drawGlow(pass,game,glows,view){
+    if(!glows.length)return;
+    const renderer=game.renderer;
+    const projection=game.camera.projectionMatrix.elements;
+    data[2]=game.light.u.haze.value;data[4]=projection[0];data[5]=projection[5];
+    d.queue.writeBuffer(constant,0,data);
+    pass.setBindGroup(0,renderer.page(0).group,[view,0]);
+    pass.setBindGroup(1,surface.group);pass.setBindGroup(2,renderer.receiver);pass.setBindGroup(3,group);
+    pass.setPipeline(halo);
+    for(const {geometry:g} of glows){
+      if(!g.instanceCount||!g.attributes.source||!g.attributes.tint)continue;
+      pass.setVertexBuffer(0,instance(g,g.attributes.source));
+      pass.setVertexBuffer(1,instance(g,g.attributes.tint));
+      pass.draw(4,g.instanceCount);
+      renderer.info.render.calls++
     }
   }
-  return {draw,destroy(){
+  return {draw,drawGlow,destroy(){
     for(const cell of cells.values())cell.dispose();
     heights.destroy();constant.destroy();domain?.destroy();index?.destroy()
   }}

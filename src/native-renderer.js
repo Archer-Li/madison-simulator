@@ -65,8 +65,9 @@ class NativeRenderer{
     this.optics={primaryScale:1,wide:true,rays:new NativeRays(this),rayBudget:new RayBudget(),reflections:{},
       clusters:new ClusterLight(),u:{exposure:{value:1}}};
     this.optics.temporal=new NativeTemporal(this.optics.u);
-    this.info={render:{calls:0,triangles:0,frame:0},reset:()=>{
-      this.info.render.calls=this.info.render.triangles=0;this.info.render.frame++
+    this.info={render:{calls:0,triangles:0,frame:0},memory:{geometries:0,textures:0},reset:()=>{
+      this.info.render.calls=this.info.render.triangles=0;this.info.render.frame++;
+      this.info.memory.geometries=this.cache?.entries?.size??0
     }};
     d.addEventListener('uncapturederror',e=>{
       if(this.context&&this.errors.length>=2)this.recover(e.error.message);
@@ -374,6 +375,7 @@ class NativeRenderer{
     pass.end();
     if(ms)eye.coverage.resolve(encoder,this.z);
     if(outside)p.contact.render(this,view);
+    else if(g.interior)p.contact.release();
     if(trace)rays.render(view,scene,cam,opaque,alpha,overlay);
     if(!overlay)this.particleInstances=0;
     if(wet){

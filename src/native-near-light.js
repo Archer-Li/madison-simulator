@@ -25,7 +25,8 @@ fn tangent(p:vec2f,axis:vec2f,world:vec3f)->vec3f{
 }
 fn offsetSeed(p:vec2f)->f32{return fract(52.982*fract(dot(p,vec2f(.06711056,.00583715))));}
 fn transmit(p:vec3f)->f32{
-  let d=distance(p,frame.eyeTime.xyz);
+  let origin=select(frame.eyeTime.xyz,vec3f(frame.maps[0][0].w,frame.maps[0][1].w,frame.maps[0][2].w),frame.wind.w>.5);
+  let d=distance(p,origin);
   let k=select(select(2u,1u,d<${ranges[1]}),0u,d<${ranges[0]});
   let tile=frame.tiles[k];
   let clip=(frame.maps[k]*vec4f(p,1.)).xyz*vec3f(.5,-.5,.5)+.5;
