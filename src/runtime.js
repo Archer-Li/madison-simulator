@@ -147,11 +147,12 @@ export class Runtime{
     const threaded=typeof Worker!=='undefined'&&ram>=3&&params.get('stream')!=='sync';
     // While the texture worker is decoding, the main thread can already
     // build the campus. No material is drawn until both are complete.
-    // On desktop WebGL 2, load compact relief/closeup detail sheets (~4.2 MB,
+    // On desktop WebGL 2 (Auto / Balanced / Low — keeping explicit High at full
+    // resolution from frame 0), load compact relief/closeup detail sheets (~4.2 MB,
     // 4x fewer RGBA pixels) for fast first-frame startup, then seamlessly upgrade
     // to full-resolution detail sheets in the background after arrival. If compact
     // detail assets fail, fall back directly to full-resolution detail sheets.
-    const progressiveDetails=!this.native&&!compact&&!inside;
+    const progressiveDetails=!this.native&&!compact&&!inside&&this.q<2&&this.settings.quality!=='2';
     const geometry=Promise.all([readCampus(),unpack(afternoon?'afternoon':'light')])
       .then(([world,bounce])=>this.build(world,bounce,afternoon,threaded,inside));
     const [,palette,initialDetails,visitors,crowns,outside]=await Promise.all([
@@ -395,6 +396,13 @@ export class Runtime{
             this._detailTimer=0;
             this.ensureFullDetails(loader)
           },delay)
+        }else if(!this.cancelled&&this._needsFullDetails&&!this._detailOnlineListener&&typeof addEventListener==='function'){
+          this._detailOnlineListener=()=>{
+            this._detailOnlineListener=null;
+            this._detailRetries=0;
+            this.ensureFullDetails(loader)
+          };
+          addEventListener('online',this._detailOnlineListener,{once:true})
         }
         return false
       });
