@@ -11,7 +11,7 @@ import {terraceWGSL} from './terrace-field.js';
 import {vehicleWGSL} from './native-vehicles.js';
 import {swatches} from './outdoor-materials.js';
 import {architectureWGSL,streetWGSL} from './native-architecture.js';
-import {outlookKinds} from './native-outlook.js';
+import {outlookKinds} from './native-surface-textures.js';
 import {indoorWGSL} from './native-indoor.js';
 import {BLEACHERS} from './landmark-bleachers.js';
 import {side as trailSide,pixels as trailPixels} from './trail.js';

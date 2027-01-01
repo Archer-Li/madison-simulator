@@ -7,25 +7,6 @@ import * as union from './rathskeller-plan.js';
 
 // Window scenery is its own small scene. It has no exterior shadow pass,
 // weather or buildings beyond the geometry supplied by each interior.
-export const outlookKinds=new Map([
-  ['Mendota through glass',80],['Terrace through windows',81],
-  ['Maples through glass',82],['View along Park Street',83],
-  ['Window foliage',84],['Lake Mendota keelboats',85],['Reflected sails',86],
-  ['Armory outlook',88]
-]);
-export function outlookTable(kind,u){
-  if(kind===82||kind===84){
-    const a=u.modelInfo.value,table=new Float32Array(128);
-    for(let i=0;i<a.length/3;i++)table.set(a.subarray(i*3,i*3+3),i*4);
-    return table
-  }
-  if(kind===85||kind===86){
-    const table=new Float32Array(128);
-    u.courses.value.forEach((v,i)=>v.toArray(table,i*4));
-    u.speeds.value.forEach((v,i)=>v.toArray(table,64+i*4));
-    return table
-  }
-}
 export async function createOutlook(device,layout,alpha,count){
   const module=device.createShaderModule({label:'Interior outlook',code:outlookWGSL});
   const info=await module.getCompilationInfo();
