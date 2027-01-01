@@ -285,6 +285,7 @@ function mode(to){
   if(game?.interior&&to!=='walk'){
     if(view==='game')toast('Step outside first',2100,'DoorOpen');return
   }
+  game?.ensureVehicle?.(to);
   if(view==='title'&&initialGame==='bags')$('#origin').textContent=to==='walk'?'Alumni Park':origin.name;
   if(view==='title'&&initialTrip)$('#origin').textContent=to===initialTrip.mode?initialTrip.name:origin.name;
   const prev=state.mode,wheeled=isWheeled(to),riding=to==='moto'&&player&&active();
@@ -853,6 +854,10 @@ async function playLocal(id){
   loading.querySelector('strong').textContent=activityList.find(item=>item.id===id)?.name||'Campus game';
   loading.hidden=false;
   try{
+    if(id==='badminton'&&game?.ensureVisitors){
+      const loaded=await game.ensureVisitors();
+      if(!loaded)throw Error('Could not load players');
+    }
     const session=await registry.open(id,{game,audio,mute:()=>dispatch('sound'),
       reduce:()=>settings.reduce,leave:()=>screen('game')});
     if(!session)return;
@@ -1718,7 +1723,7 @@ function dispatch(what){
     case 'save':save();break;
     case 'bell':
       if(state.mode==='car')audio.horn();
-      else if(state.mode==='moto')game.moto.horn();
+      else if(state.mode==='moto'){game.ensureVehicle?.('moto');game.moto?.horn()}
       else if(state.mode==='hotdog')honkHotdog();
       else audio.ring();
       break;

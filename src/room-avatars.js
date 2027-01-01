@@ -186,6 +186,14 @@ export class Company{
       actor.mesh.visible=false;parts.root.visible=false;
       return
     }
+    if(!actor.source){
+      const source=visitorFor(this.game.light,agent);
+      if(source){
+        actor.source=source;
+        this.people.dress(actor,quality);
+        if(this.game.interior)indoorVisitor(actor)
+      }
+    }
     if(actor.detail!==quality){
       this.people.dress(actor,quality);
       if(this.game.interior)indoorVisitor(actor)

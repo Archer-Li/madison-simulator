@@ -148,8 +148,10 @@ export class Runtime{
     // While the texture worker is decoding, the main thread can already
     // build the campus. No material is drawn until both are complete.
     // Start fetching the 5.4 MB visitor library immediately in the background,
-    // but only block first-frame startup on it when launching directly indoors.
-    const visitorsPromise=loadVisitors(compact);
+    // attaching error handling right away so an early failure cannot reject
+    // unhandled while geometry builds. Only block first-frame startup indoors.
+    this._visitorsPromise=null;
+    const visitorsPromise=this.ensureVisitors();
     const geometry=Promise.all([readCampus(),unpack(afternoon?'afternoon':'light')])
       .then(([world,bounce])=>this.build(world,bounce,afternoon,threaded,inside));
     const [,palette,visitors,crowns,outside]=await Promise.all([
@@ -162,15 +164,8 @@ export class Runtime{
     if(this.software)palette.anisotropy=2;
     light.install(palette);
     if(visitors)light.visitors=visitors;
-    this.visitorsReady=visitors
-      ? Promise.resolve(visitors)
-      : visitorsPromise.then(loaded=>{
-          if(this.cancelled||!loaded)return null;
-          light.visitors=loaded;
-          this.life?.people?.upgradeVisitors?.();
-          this.force=true;
-          return loaded;
-        }).catch(err=>{console.warn('Deferred visitors load failed',err);return null});
+    else if(this._visitorsLoaded)light.visitors=this._visitorsLoaded;
+    this.visitorsReady=this.ensureVisitors();
     light.crowns=loadCrowns(light,crowns);
     if(this.outlook)light.setScene(this.outlook);
     if(outside)await this.finishOutside(outside);
@@ -178,6 +173,29 @@ export class Runtime{
     if(this.world.summerPiers!==!!this.settings.summerPiers)this.setPiers(this.settings.summerPiers);
     this.ready=true;
     return this
+  }
+  ensureVisitors(){
+    if(this.light?.visitors)return Promise.resolve(this.light.visitors);
+    if(this._visitorsLoaded){
+      if(this.light)this.light.visitors=this._visitorsLoaded;
+      return Promise.resolve(this._visitorsLoaded);
+    }
+    if(this._visitorsPromise)return this._visitorsPromise;
+    const p=this._visitorsPromise=loadVisitors(!!this.compact).then(loaded=>{
+      if(this.cancelled||!loaded)return null;
+      this._visitorsLoaded=loaded;
+      if(this.light){
+        this.light.visitors=loaded;
+        this.life?.people?.upgradeVisitors?.();
+        this.force=true;
+      }
+      return loaded;
+    }).catch(err=>{
+      if(this._visitorsPromise===p)this._visitorsPromise=null;
+      console.warn('Deferred visitors load failed',err);
+      return null;
+    });
+    return p
   }
   async build(world,bounce,afternoon,threaded,inside){
     this.world=world;this.audio.world=world;world.texturedShore=true;
