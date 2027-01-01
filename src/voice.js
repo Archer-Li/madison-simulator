@@ -148,9 +148,7 @@ export class VoiceController{
     this.onMuteSync=null;
   }
   get hotdogRadioActive(){
-    if(this.radioActive&&this.radioMode==='hotdog')return true;
-    for(const mode of this.remoteRadioModes.values())if(mode==='hotdog')return true;
-    return this.hotdogRadioPeers.size>0
+    return this.enabled&&!this.deafened&&this.hotdogRadioPeers.size>0
   }
   get enabled(){return this.mode!=='off'}
   get micOpen(){return this.mode==='open'&&!this.deafened}
@@ -447,6 +445,10 @@ export class VoiceController{
     this.listenAudioCtx=null;
     this.removeUnlockListeners();
     this.stopRadioCapture();
+    this.radioActive=false;
+    this.radioMode='';
+    this.radioRange=0;
+    this.radioNode=null;
     this.stopMic();
     this.speaking=false;
     this.vadUntil=0;
@@ -474,9 +476,12 @@ export class VoiceController{
         room.setVoiceListen?.(false);
       }else{
         room.onAudioTrack=null;
-        room.setRadioState?.('',0);
-        room.setMicActive?.(false);
-        room.setLocalAudioTrack?.(null);
+        if(room.setAudioRoute)room.setAudioRoute();
+        else{
+          room.setLocalAudioTrack?.(null);
+          room.setRadioState?.('',0);
+          room.setMicActive?.(false)
+        }
       }
     }
     this.mixer.prune(new Set());
@@ -548,7 +553,8 @@ export class VoiceController{
     this.syncRadioBroadcast()
   }
   canBroadcastRadio(){
-    return this.active&&
+    return this.active&&this.enabled&&
+      (!this.room.public||this.room.radioSupported===true)&&
       this.radioActive&&
       !!this.radioNode&&
       this.radioRange>0&&
@@ -629,8 +635,8 @@ export class VoiceController{
     if(!source||!room?.public)return;
     const token=this.radioCapturing={source,room};
     const stillValid=()=>this.radioCapturing===token&&this.radioNode===source&&this.room===room&&this.canBroadcastRadio();
-    const handleFrame=samples=>{
-      if(!this.canBroadcastRadio()||!this.room?.public)return;
+    const handleFrame=(node,samples)=>{
+      if(this.radioCaptureNode!==node||this.room!==room||!this.canBroadcastRadio())return;
       this.radioSeq=(this.radioSeq+1)&0xffff;
       const packet=packVoiceFrame(this.radioSeq,encodeUlaw(samples),VOICE_CODEC_RADIO);
       if(packet)this.room.sendVoice(packet)
@@ -646,7 +652,7 @@ export class VoiceController{
         });
         const sink=ctx.createGain();
         sink.gain.value=0;
-        node.port.onmessage=e=>{if(e.data instanceof Float32Array)handleFrame(e.data)};
+        node.port.onmessage=e=>{if(e.data instanceof Float32Array)handleFrame(node,e.data)};
         source.connect(node);
         node.connect(sink);
         sink.connect(ctx.destination);
@@ -668,7 +674,7 @@ export class VoiceController{
           const i=pos|0,frac=pos-i;
           const a=ch[i],b=i+1<ch.length?ch[i+1]:a;
           buf[idx++]=a+(b-a)*frac;
-          if(idx===buf.length){handleFrame(buf);idx=0}
+          if(idx===buf.length){handleFrame(node,buf);idx=0}
           pos+=step
         }
         pos-=ch.length
@@ -683,6 +689,7 @@ export class VoiceController{
   stopRadioCapture(){
     this.radioCapturing=null;
     if(this.radioCaptureNode){
+      try{this.radioNode?.disconnect(this.radioCaptureNode)}catch{}
       try{
         if(this.radioCaptureNode.port)this.radioCaptureNode.port.onmessage=null;
         this.radioCaptureNode.onaudioprocess=null;
@@ -691,7 +698,11 @@ export class VoiceController{
       this.radioCaptureNode=null
     }
     if(this.radioSilentSink){try{this.radioSilentSink.disconnect()}catch{}this.radioSilentSink=null}
-    if(this.radioRtcGate){try{this.radioRtcGate.disconnect()}catch{}this.radioRtcGate=null}
+    if(this.radioRtcGate){
+      try{this.radioNode?.disconnect(this.radioRtcGate)}catch{}
+      try{this.radioRtcGate.disconnect()}catch{}
+      this.radioRtcGate=null
+    }
     if(this.radioRtcDest){
       for(const track of this.radioRtcDest.stream.getTracks()){try{track.stop()}catch{}}
       this.radioRtcDest=null
@@ -1057,9 +1068,11 @@ export class VoiceController{
         deafened:this.deafened,
         room:roomObj,
         teammate:rMode?false:teammate,
+        isRadio:!!rMode,
         range,
         fullRange
       });
+      if(rMode==='hotdog'&&res.audible)this.hotdogRadioPeers.add(key);
       const was=this.speakingPeers.has(key);
       if(res.speaking&&!was){this.speakingPeers.add(key);changed=true}
       else if(!res.speaking&&was){this.speakingPeers.delete(key);changed=true}
@@ -1072,10 +1085,9 @@ export class VoiceController{
         const radioAt=this.remoteRadioAt.get(key);
         if(radioAt&&now-radioAt<650){
           const isHotdog=pose?.mode==='hotdog';
-          if(isHotdog)this.hotdogRadioPeers.add(key);
           const radioKey='radio:'+key;
           seen.add(radioKey);
-          this.mixer.updatePeer(radioKey,listenerPose,pose,{
+          const mix=this.mixer.updatePeer(radioKey,listenerPose,pose,{
             muted:this.mutedPeers.has(key),
             deafened:this.deafened,
             room:roomObj,
@@ -1083,11 +1095,13 @@ export class VoiceController{
             fullRange:isHotdog?RADIO_HOTDOG_FULL:RADIO_VEHICLE_FULL,
             isRadio:true
           });
+          if(isHotdog&&mix.audible)this.hotdogRadioPeers.add(key);
         }else if(radioAt){
           this.remoteRadioAt.delete(key)
         }
       }
     }
+    for(const key of this.remoteRadioAt.keys())if(!seen.has(key))this.remoteRadioAt.delete(key);
     // Always keep distant or indoor teammates active in the mixer even outside peerPoses.
     if(this.inTeam){
       for(const key of this.teamMembers.keys()){

@@ -194,6 +194,8 @@ export class FriendRoom{
     const nextMode=radioMode==='hotdog'||radioMode==='car'||radioMode==='moto'?radioMode:'';
     const nextRange=nextMode&&Number.isFinite(radioRange)&&radioRange>0?radioRange:0;
     const modeChanged=nextMode!==this.radioMode;
+    if(!modeChanged&&this.localAudioTrack===(track||null)&&
+      this.micActive===!!micActive&&this.radioRange===nextRange)return;
     this.micActive=!!micActive;
     this.radioMode=nextMode;
     this.radioRange=nextRange;

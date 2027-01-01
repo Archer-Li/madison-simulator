@@ -1250,6 +1250,9 @@ function flightTelemetry(){
   pilot.update(drone);atlas.draw(at);audio.update({...at,mode:'walk'},player.sail,game?.hotdog?.sourcePosition(),false)
 }
 function telemetry(start=false){
+  const radioVoice=friends?.voice;
+  radio.setPAAvailable(!!(radioVoice?.active&&radioVoice.enabled&&!radioVoice.deafened&&
+    (!radioVoice.room.public||radioVoice.room.radioSupported)));
   radio.vehicle(!flying()&&state.mode);
   if(flying()){
     for(const {button} of invitations)button.hidden=true;

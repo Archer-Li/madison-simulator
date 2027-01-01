@@ -594,6 +594,16 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
   vc.update(listener,poses,null);
   assert.equal(vc.hotdogRadioActive,true,'remote Hot Dog Mobile radio must flag hotdogRadioActive');
   assert.equal(vc.isPeerSpeaking('42'),false,'vehicle radio must not light up mic speaking indicator');
+  vc.mutedPeers.add('42');
+  vc.update(listener,poses,null);
+  assert.equal(vc.hotdogRadioActive,false,'muted PA must not suppress the ambient jingle');
+  vc.mutedPeers.clear();
+  poses.get('42').x=70;
+  vc.update(listener,poses,null);
+  assert.equal(vc.hotdogRadioActive,false,'out-of-range PA must not suppress the ambient jingle');
+  poses.clear();
+  vc.update(listener,poses,null);
+  assert.equal(vc.remoteRadioAt.size,0);
   vc.dispose();
 
   // 9b. Friend Room team-only mic privacy + car PA isolation (real FriendRoom + VoiceController).
@@ -752,6 +762,12 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
       friend.flushPeerTeam('peerC');
       assert.ok(teamSent.some(([to,m])=>to==='C'&&m.team==='radio'&&m.m===''),
         'flushPeerTeam must send off radio mode on reconnect');
+      fvc.setRadioSource({node:radioNode,active:true,mode:'hotdog',range:50});
+      logB.length=0;logC.length=0;
+      fvc.detach();
+      assert.ok(!logB.includes(radioRtcTrack),'leaving must not assign the PA to distant teammates');
+      assert.ok(!logC.includes(micRtcTrack)&&!logC.includes(micRawTrack));
+      assert.equal(fvc.radioNode,null);
       fvc.dispose();
     }finally{
       if(realNav)Object.defineProperty(globalThis,'navigator',realNav);
@@ -775,6 +791,10 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
     const room={public:true,closed:false,voiceSupported:true,setVoiceListen(){},sendVoice(p){sent.push(p)}};
     const pvc=new VoiceController({audio:{ctx:mockCtx,enabled:true}});
     pvc.attach(room);
+    pvc.setRadioSource({node:radioNode,active:true,mode:'hotdog',range:50});
+    await new Promise(r=>setTimeout(r,0));
+    assert.equal(connected,0,'older servers do not support PA capture');
+    room.radioSupported=true;
 
     // Start PA -> async worklet check falls back to ScriptProcessor and connects source.
     pvc.setRadioSource({node:radioNode,active:true,mode:'hotdog',range:50});
@@ -788,6 +808,7 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
     assert.equal(sent.length,1,'public PA must send a radio packet');
     assert.equal(unpackClientVoiceFrame(sent[0]).codec,VOICE_CODEC_RADIO);
 
+    const lateFrame=processor.onaudioprocess;
     // Stop and restart cleanly without stale completion interference.
     pvc.setRadioSource({node:radioNode,active:false,mode:'hotdog',range:50});
     assert.equal(pvc.radioCaptureNode,null,'stopping PA clears capture node');
@@ -801,6 +822,10 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
     pvc.setRadioSource({node:radioNode,active:true,mode:'hotdog',range:50});
     await new Promise(r=>setTimeout(r,0));
     assert.equal(connected,2,'restarting PA connects capture node again');
+    lateFrame({inputBuffer:{getChannelData(){return samples}}});
+    assert.equal(sent.length,1,'queued samples from the old capture must not transmit on restart');
+    await pvc.setMode('off');
+    assert.equal(pvc.radioCaptureNode,null,'voice off must stop public PA');
     pvc.dispose();
   }
 }

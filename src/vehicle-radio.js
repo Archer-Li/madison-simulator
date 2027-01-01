@@ -52,6 +52,7 @@ export class VehicleRadio{
     this.index=0;
     this.on=false;
     this.broadcast=false;
+    this.paAvailable=false;
     this.vehicleMode='';
     const button=this.button=document.createElement('button');
     button.id='radio-button';button.className='glass';button.hidden=true;
@@ -74,7 +75,7 @@ export class VehicleRadio{
     get('queue').onclick=()=>this.queue(this.list.hidden);
     get('clear').onclick=()=>{
       this.unload();
-      this.tracks.length=0;this.index=0;
+      this.tracks.length=0;this.index=0;this.broadcast=false;
       this.on=false;this.queue(false);this.sync()
     };
     get('power').onclick=()=>{
@@ -82,6 +83,7 @@ export class VehicleRadio{
       this.on=!this.on;this.sync()
     };
     get('broadcast').onclick=()=>{
+      if(!this.paAvailable||!this.track)return;
       this.broadcast=!this.broadcast;
       this.notifyBroadcast();
       this.render()
@@ -153,10 +155,19 @@ export class VehicleRadio{
     if(i<this.index)this.index--;
     if(current){
       if(this.index===this.tracks.length)this.index=0;
-      if(!this.track)this.on=false;
+      if(!this.track){this.on=false;this.broadcast=false}
       this.sync()
     }
     this.queue(!!this.track)
+  }
+  setPAAvailable(available){
+    if(this.paAvailable===available)return;
+    this.paAvailable=available;
+    if(!available&&this.broadcast){
+      this.broadcast=false;
+      this.notifyBroadcast()
+    }
+    this.render()
   }
   get broadcastRange(){return radioRangeFor(this.vehicleMode)}
   get broadcasting(){return !!(this.broadcast&&this.sound.radioPlaying&&this.broadcastRange>0&&this.gain)}
@@ -172,6 +183,7 @@ export class VehicleRadio{
     const show=mode==='car'||mode==='moto'||mode==='hotdog';
     const nextMode=show?mode:'';
     const modeChanged=nextMode!==this.vehicleMode;
+    if(modeChanged)this.broadcast=false;
     this.vehicleMode=nextMode;
     if(show===!this.button.hidden){
       if(modeChanged){this.notifyBroadcast();this.render()}
@@ -291,10 +303,13 @@ export class VehicleRadio{
     queue.hidden=!track;
     queue.textContent=this.list.hidden?'Queue · '+tracks.length:'Player';
     const pa=get('broadcast');
+    pa.disabled=!this.paAvailable||!track;
     const range=this.broadcastRange||5;
     pa.setAttribute('aria-pressed',String(this.broadcast));
     pa.textContent=this.broadcast?`PA · ${range} m`:'Private';
-    pa.title=this.broadcast
+    pa.title=!this.paAvailable?'PA requires an active voice connection and a compatible room'
+      :!track?'Add a track to enable PA'
+      :this.broadcast
       ?`Broadcasting to nearby players within ${range} m (click for private)`
       :`Private to your tab (click to broadcast within ${range} m)`;
     if(!this.list.hidden){

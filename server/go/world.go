@@ -320,9 +320,10 @@ func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdo
 	if activities {
 		size += len(`,"activities":{}`)
 	}
+	const capabilities = `,"voice":true,"team":true,"bin":true,"radio":true`
 	advertiseVoice := p.last.online == 0
 	if advertiseVoice {
-		size += len(`,"voice":true,"team":true,"bin":true`)
+		size += len(capabilities)
 	}
 	b := append(make([]byte, 0, size), `{"self":`...)
 	b = strconv.AppendInt(b, int64(p.id), 10)
@@ -390,7 +391,7 @@ func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdo
 		b = append(b, '}')
 	}
 	if advertiseVoice {
-		b = append(b, `,"voice":true,"team":true,"bin":true`...)
+		b = append(b, capabilities...)
 	}
 	// A slow socket never blocks the simulation or grows an unbounded queue.
 	// Commit all stamps only when queued in socket order.
