@@ -215,7 +215,13 @@ class NativeRenderer{
       const cut=shadow&&info.kind!==0;
       const mesh=cache.mesh(g,shadow,cut);
       const waterside=info.waterfront?waterfrontPass(eye.waterfront,info):null;
-      const next=receiver??waterside??(shadow?(cut?(mesh.vertex?p.leaves:p.cutLean):mesh.vertex?p.shadow:p.lean):info.transparent?eye.transparent:a.jointIds?eye.opaque:eye.specialized[info.kind]??eye.opaque);
+      let next=receiver??waterside;
+      if(!next){
+        if(shadow)next=cut?(mesh.vertex?p.leaves:p.cutLean):mesh.vertex?p.shadow:p.lean;
+        else if(info.transparent)next=eye.glass[info.kind]??eye.transparent;
+        else if(a.jointIds&&info.kind!==8&&info.kind!==14)next=eye.opaque;
+        else next=eye.specialized[info.kind]??eye.opaque
+      }
       if(next!==pipeline){
         pipeline=next;pass.setPipeline(next);last=null;
         lighting=null

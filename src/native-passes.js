@@ -46,7 +46,7 @@ export async function pipelines(d,game,format){
     const cover=count===4&&[2,3,4,5,20,21].includes(constants?.surfaceKind);
     return d.createRenderPipelineAsync({label,layout:bind,
       multisample:{count,alphaToCoverageEnabled:cover},
-      vertex:{module,entryPoint:vertex,constants,buffers:vertex==='triangle'?[]:
+      vertex:{module,entryPoint:vertex,constants:constants?.surfaceKind===8||constants?.surfaceKind===14?undefined:constants,buffers:vertex==='triangle'?[]:
         vertex==='cutLean'?[{arrayStride:20,attributes:[vertexBuffers[0].attributes[0],
           {shaderLocation:1,offset:12,format:'float16x4'}]},vertexBuffers[1]]:
         label==='Position casters'?[{arrayStride:12,attributes:[vertexBuffers[0].attributes[0]]},vertexBuffers[1]]:vertexBuffers},
@@ -55,12 +55,19 @@ export async function pipelines(d,game,format){
   }
   const main=make(surface.layout,lighting);
   async function eye(count){
-    const specialized={};
+    const specialized={},glass={};
     const hot=[0,1,2,3,4,5,12,25,28];
-    if(count===4)hot.push(20,21);
+    // The generic fragment handles every building, vehicle and character.
+    // Avoid that register footprint on the multisampled main target. Keep
+    // dynamic vertex skinning for actors, and separate transparent blends.
+    if(count===4)hot.push(7,8,9,10,11,13,14,15,18,19,20,21,24,26,27,29);
     const variants=hot.map(async surfaceKind=>{
       specialized[surfaceKind]=await pipeline('Surface '+surfaceKind,main,'vertex','fragment','less-equal',true,undefined,{surfaceKind},count)
     });
+    if(count===4)for(const surfaceKind of [0,8,9,10,11,12,13,15,16,17,18,24,25,30,60,61]){
+      variants.push(pipeline('Transparent '+surfaceKind,main,'vertex','fragment','less-equal',false,alpha,{surfaceKind},count)
+        .then(program=>{glass[surfaceKind]=program}))
+    }
     variants.push(createOutlook(d,main,alpha,count).then(views=>Object.assign(specialized,views)));
     const [opaque,transparent,skyPass,spray,details,waterfront]=await Promise.all([
       pipeline('Campus',main,'vertex','fragment','less-equal',true,undefined,undefined,count),
@@ -72,7 +79,7 @@ export async function pipelines(d,game,format){
       createSpray(d,count),createDetails(d,game,surface,layout,lighting,module,count),
       createWaterfront(d,main,alpha,count),...variants
     ]);
-    return {opaque,transparent,skyPass,spray,details,waterfront,specialized}
+    return {opaque,transparent,skyPass,spray,details,waterfront,specialized,glass}
   }
   const [base,snackDepth,clear,shadow,lean,leaves,cutLean,post,weather,lake,contact,classify]=await Promise.all([
     eye(1),pipeline('Meal shadow',make(),'snackDepth'),
