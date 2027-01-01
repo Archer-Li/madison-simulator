@@ -717,7 +717,10 @@ async function enter(site,i=-1,peer,others){
   try{
     await frame();
     if(sunlightUpdate)await sunlightUpdate;
-    if(game?.ensureVisitors)await game.ensureVisitors();
+    if(game?.ensureVisitors){
+      const visitors=await game.ensureVisitors();
+      if(!visitors)return false;
+    }
     arrived=await indoors.enter(site,i,peer,others,()=>{
       game.apply();
       loading.style.setProperty('--progress',.82);
@@ -1536,10 +1539,14 @@ async function save(){
   if(view!=='photo'||save.busy)return;
   save.busy=true;
   try{
-    const waits=[];
-    if(game.rays.enabled)waits.push(game.rays.ready(),game.native?.optics.rays.prepare());
-    if(game.ensureVisitors)waits.push(game.ensureVisitors());
-    if(waits.length)await Promise.all(waits);
+    if(game.rays.enabled)await Promise.all([game.rays.ready(),game.native?.optics.rays.prepare()]);
+    if(game.ensureVisitors){
+      const visitors=await game.ensureVisitors();
+      if(!visitors){
+        toast('Visitors are still loading. Try saving again.',2800,'Camera');
+        return
+      }
+    }
     if(view!=='photo')return;
     const line=game.fishing.line;
     const subject=game.fishing.photoCatch&&line.phase==='landed'?
