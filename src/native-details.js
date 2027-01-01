@@ -206,10 +206,7 @@ export async function createDetails(d,game,surface,layout,lighting,module,count=
     if(!entry){
       entry={buffer:allocate(a.array),version:-1};cell.set(a,entry)
     }
-    if(a.version!==entry.version){
-      d.queue.writeBuffer(entry.buffer,0,a.array,0,g.instanceCount*(a.stride||a.itemSize));
-      entry.version=a.version
-    }
+    uploadDetailInstances(d.queue,entry,a,g.instanceCount);
     return entry.buffer
   }
   function draw(pass,game,leaves,lanterns,view){
@@ -270,4 +267,16 @@ export async function createDetails(d,game,surface,layout,lighting,module,count=
     for(const cell of cells.values())cell.dispose();
     heights.destroy();constant.destroy();domain?.destroy();index?.destroy()
   }}
+}
+
+export function uploadDetailInstances(queue,entry,a,count){
+  // patchView can reveal an unchanged tail without bumping version.
+  // After a reorder only the newly uploaded prefix is known to match.
+  const end=count*(a.stride||a.itemSize);
+  const start=a.version===entry.version?entry.uploaded:0;
+  if(end>start){
+    queue.writeBuffer(entry.buffer,start*a.array.BYTES_PER_ELEMENT,a.array,start,end-start);
+    entry.version=a.version;
+    entry.uploaded=end
+  }
 }

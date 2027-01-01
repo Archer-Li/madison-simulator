@@ -344,7 +344,7 @@ export class PerfHUD{
       els.bUp.style.width=Math.min(100,Math.max(15,Math.round(recentUp.ms/budget*100)))+'%';
       els.bUp.style.background='#c084fc';
     }else{
-      els.mUp.textContent=`Idle · ${progs} shaders ready`;
+      els.mUp.textContent=p.gl?`Idle · ${progs} shaders ready`:'Unavailable';
       els.bUp.style.width=Math.min(100,Math.round(p.emaUploadMs/budget*100))+'%';
       els.bUp.style.background='#e879f9';
     }
@@ -391,9 +391,9 @@ export class PerfHUD{
       }
 
       const cStats=p.compile;
-      els.shaders.textContent=`${progs} active · ${cStats?.totalLinks||0} linked (${fmtMs(cStats?.totalMs||0)} ms)`;
+      els.shaders.textContent=!p.gl?'Unavailable':`${progs} active · ${cStats?.totalLinks||0} linked (${fmtMs(cStats?.totalMs||0)} ms)`;
       const heap=performance.memory?` · ${Math.round(performance.memory.usedJSHeapSize/1048576)} MB JS`:'';
-      els.mem.textContent=`${info.memory.geometries} meshes · ${info.memory.textures} tex${heap}`;
+      els.mem.textContent=!info.memory?`Unavailable${heap}`:`${info.memory.geometries} meshes · ${info.memory.textures} tex${heap}`;
     }
   }
 

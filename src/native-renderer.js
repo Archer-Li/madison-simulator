@@ -1,3 +1,4 @@
+import {CODE} from './room-wire.js';
 import {snackMap,writeSnack} from './native-snack.js';
 import {writeRider} from './native-rider.js';
 import {writeMachine} from './native-machine.js';
@@ -89,8 +90,7 @@ class NativeRenderer{
     if(this.restarting)return;
     this.restarting=true;
     console.warn('WebGPU device unavailable',reason);
-    const url=new URL(location.href);
-    url.searchParams.set('renderer','webgl2');location.replace(url)
+    location.replace(recoveryURL(location.href,this.game))
   }
   setSize(w,h){this.domElement.width=w;this.domElement.height=h}
   cockpit(){return this.motorcycle??=new MotorcyclePass(this)}
@@ -391,4 +391,17 @@ class NativeRenderer{
     d.queue.onSubmittedWorkDone().then(()=>this.pending--,()=>this.pending--);
     this.encoder=null
   }
+}
+
+export function recoveryURL(href,game){
+  const url=new URL(href);
+  // Joining consumed the invitation. Restore the normal confirmation
+  // flow on fallback, keeping the private code out of the HTTP request.
+  const room=game?.friends?.room;
+  if(room&&!room.closed&&!room.public&&CODE.test(room.code)){
+    url.hash='room='+room.code;
+    url.searchParams.set('piers',game.world.summerPiers?'summer':'fall')
+  }
+  url.searchParams.set('renderer','webgl2');
+  return url
 }

@@ -406,10 +406,10 @@ class GpuTimer{
 export class PerfProbe{
   constructor(runtime){
     this.runtime=runtime;
-    this.gl=runtime.renderer.getContext();
+    this.gl=runtime.renderer.getContext?.();
     this.compile=null;
     this.uploads=new UploadTracker(this.gl);
-    this.gpuLabel='WebGL2 GPU';
+    this.gpuLabel=this.gl?'WebGL2 GPU':'WebGPU';
     this.gpu=new GpuTimer(this.gl,(frame,total,sums)=>this.recordGpu(frame,total,sums));
     this.hud=null;
     this.hudVisible=false;
@@ -476,16 +476,18 @@ export class PerfProbe{
     if(next===this.active)return;
     this.active=next;
     if(next){
-      const dbg=this.gl.getExtension('WEBGL_debug_renderer_info');
-      this.gpuRaw=dbg?this.gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):'';
-      this.gpuLabel=shortenGpu(this.gpuRaw);
-      this.gpu.enable(/ANGLE Metal/i.test(this.gpuRaw));
-      this.compile=attachCompileHook(this.gl,this.compile);
-      this.uploads.install();
+      if(this.gl){
+        const dbg=this.gl.getExtension('WEBGL_debug_renderer_info');
+        this.gpuRaw=dbg?this.gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):'';
+        this.gpuLabel=shortenGpu(this.gpuRaw);
+        this.gpu.enable(/ANGLE Metal/i.test(this.gpuRaw));
+        this.compile=attachCompileHook(this.gl,this.compile);
+        this.uploads.install();
+      }
       this.startLongTaskObserver();
       this.resetPacing();
     }else{
-      this.compile.detach();
+      this.compile?.detach();
       this.uploads.uninstall();
       this.stopLongTaskObserver();
       this.gpu.reset();
@@ -1037,8 +1039,8 @@ export class PerfProbe{
       },
       rayBvh:rt.rays?.stats?{...rt.rays.stats,active:rt.rays.active,level:rt.optics?.rayBudget?.level}:null,
       memory:{
-        geometries:info.memory.geometries,
-        textures:info.memory.textures,
+        geometries:info.memory?.geometries??null,
+        textures:info.memory?.textures??null,
         jsHeapMB:performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576):null,
       },
       environment:this.environmentInfo(),
@@ -1324,8 +1326,8 @@ export class PerfProbe{
       streaming:this.streamSummary(),
       rayBvh:rt.rays?.stats?{...rt.rays.stats,active:rt.rays.active,level:rt.optics?.rayBudget?.level}:null,
       memory:{
-        geometries:info.memory.geometries,
-        textures:info.memory.textures,
+        geometries:info.memory?.geometries??null,
+        textures:info.memory?.textures??null,
         jsHeapMB:performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576):null,
       },
       spikes:this.spikes.map(s=>({dtMs:round2(s.dt),tag:s.tag,title:s.title,detail:s.detail,pos:s.pos})),

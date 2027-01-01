@@ -67,6 +67,7 @@ try{
     },mode);
     const url=new URL(server.resolvedUrls.local[0]);
     url.search=new URLSearchParams({start:'library',quality:'performance',stream:'sync',textures:'sync',rt:'off'});
+    if(mode==='webgpu')url.searchParams.set('perf','1');
     if(mode!=='default')url.searchParams.set('renderer',mode==='webgl2'?'webgl2':'webgpu');
     const play=async()=>{
       await page.locator('#play').click({force:true,timeout:30000});
@@ -133,6 +134,11 @@ try{
       if(process.env.OUT)await page.screenshot({path:join(process.env.OUT,'native-bus.png')})
     }
     if(backend==='native'){
+      if(mode==='webgpu'){
+        assert.equal(await page.evaluate(()=>tour.game.perf.hud.mode),'full');
+        await page.keyboard.press('Shift+P');
+        assert.equal(await page.evaluate(()=>tour.game.perf.hud.mode),'compact')
+      }
       await page.evaluate(()=>window.testDevice.destroy());
       await page.waitForURL(u=>u.searchParams.get('renderer')==='webgl2',{waitUntil:'domcontentloaded'});
       await play();
