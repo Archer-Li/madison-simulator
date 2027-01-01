@@ -199,15 +199,18 @@ export async function warmupShaders(runtime){
   };
 
   const compileList=async (probes,toScreen)=>{
-    let i=0;
+    let i=0,pausedMs=0;
+    const MAX_DEFER_MS=180;
     while(i<probes.length){
       if(runtime.cancelled||gl.isContextLost())return false;
-      // Pause background shader compilation while the user is actively moving
-      // or turning so interactive camera motion stays smooth.
-      if(runtime.frame>0&&runtime.handling>0){
+      // Defer background shader compilation briefly while actively moving or
+      // turning, but bound the deferral so continuous rides never starve warmup.
+      if(runtime.frame>0&&runtime.handling>0&&pausedMs<MAX_DEFER_MS){
+        pausedMs+=48;
         await pause(48);
         continue
       }
+      pausedMs=0;
       const target=toScreen?null:light.target;
       if(!toScreen&&!target)return false;
       const batchSize=runtime.frame>0?1:2;
