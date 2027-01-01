@@ -611,8 +611,9 @@ export class Runtime{
     if(this.friends?.room)this.friends.frame(camera,dt,this.time,q,photo);
     perf?.endCpu('sim');
     perf?.beginCpu('raybvh');
-    // Stagger ray-worker BVH scanning until the first frames settle (unless taking a photo).
-    if(photo||this.frame>10)this.rays.update(photo);
+    // Only defer the first scan. apply() resets frame on travel and settings
+    // changes. An existing worker still needs to invalidate or stop immediately.
+    if(photo||this.rays.worker||this.frame>10)this.rays.update(photo);
     this.optics.rayBudget.update(camera,dt,this.rays.active,this.settings.quality==='auto',this.software);
     perf?.endCpu('raybvh');
     // Center the sun map on the ground below, where its shadows land.
