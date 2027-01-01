@@ -1,4 +1,5 @@
 import {enableFade} from './lod-fade.js';
+import {terrainGeometry,scales,steps,stitchTerrain} from './terrain-geometry.js';
 import {terrainMorph} from './terrain-lod.js';
 import * as T from 'three';
 import {recTile} from './rec-courts.js';
@@ -444,47 +445,9 @@ export function terrainGeo(w,x,z,step,scale){
   // joint (x=-24). Keep it on these two tiles so the 2 m boundary fans
   // do not fold back when fitting the landing.
   if(x===-128&&(z===-128||z===0))step=Math.min(step,8);
-  const n=128/step,m=n+1;
-  const positions=[],normals=[],uv=[],indices=[];
-  const dto=scale*128+4;
-  const vertex=(i,j)=>{
-    const X=x+i*step,Z=z+j*step;
-    const y=w.altitude(X,Z);
-    positions.push(X,y,Z);
-    const nx=w.altitude(X-1.5,Z)-w.altitude(X+1.5,Z),
-      nz=w.altitude(X,Z-1.5)-w.altitude(X,Z+1.5);
-    const d=Math.hypot(nx,3,nz);
-    normals.push(nx/d,3/d,nz/d);uv.push((i*step*scale+2)/dto,(j*step*scale+2)/dto);
-  };
-  let above=false;
-  for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
-    vertex(i,j);
-    if(positions[positions.length-2]>0)above=true;
-  }
-  if(!above)return;
-  // A dense perimeter replaces vertical skirts. Split only the outer row
-  // of coarse cells. Emit all extra edge samples on the same world lattice.
-  for(let j=1;j<=n;j++)for(let i=1;i<=n;i++){
-    const k=j*m+i;
-    if(step>2&&(i===1||j===1||i===n||j===n)){
-      const center=positions.length/3;
-      vertex(i-.5,j-.5);
-      const edge=(a,b,u,v,du,dv,outer)=>{
-        let prev=a;
-        if(outer)for(let t=2;t<step;t+=2){
-          const next=positions.length/3;
-          vertex(u+du*t/step,v+dv*t/step);
-          indices.push(center,prev,next);prev=next
-        }
-        indices.push(center,prev,b)
-      };
-      edge(k-m-1,k-1,i-1,j-1,0,1,i===1);
-      edge(k-1,k,i-1,j,1,0,j===n);
-      edge(k,k-m,i,j,0,-1,i===n);
-      edge(k-m,k-m-1,i,j-1,-1,0,j===1)
-    }else if(Math.max(positions[3*(k-m-1)+1],positions[3*(k-m)+1],positions[3*(k-1)+1],positions[3*k+1])>0)
-      indices.push(k-m-1,k-1,k-m,k-1,k,k-m)
-  }
+  const tile=stitchTerrain(w,x,z,step,scale);
+  if(!tile)return;
+  const {position:positions,normal:normals,uv,index:indices}=tile;
   fitLandings(w,x,z,step,positions,normals,uv,indices,scale);
   let minY=Infinity;
   for(let i=1;i<positions.length;i+=3)minY=Math.min(minY,positions[i]);
@@ -499,9 +462,9 @@ export function terrainGeo(w,x,z,step,scale){
   return g;
 }
 
-export function buildGround(w,light,x,z,lod,walk){
-  const scale=[8,2,.5,.25][lod],step=[2,4,8,16][lod];
-  const g=terrainGeo(w,x,z,step,scale);
+export function buildGround(w,light,x,z,lod,walk,packet){
+  const scale=scales[lod],step=steps[lod];
+  const g=packet===undefined?terrainGeo(w,x,z,step,scale):terrainGeometry(packet);
   if(!g)return null;
   const t=splat(w,x,z,scale);
   const bank=shoulderField(w.roadsGrid.get(x,z),x,z);
