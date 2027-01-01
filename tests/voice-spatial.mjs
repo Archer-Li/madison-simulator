@@ -18,6 +18,7 @@ import {
   RADIO_VEHICLE_RANGE,
   radioRangeFor,
   radioMix,
+  shouldStopParkedHotdog,
   SpatialVoiceMixer,
   voiceMix,
   encodeUlaw,
@@ -923,6 +924,20 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
     friend.flushPeerTeam('nearTruck');
     assert.ok(teamSent.some(([to,m])=>to==='nearTruck'&&m.team==='radio'&&m.m==='hotdog'&&m.p?.[0]===10000),
       'flushPeerTeam syncs parked radio position to late joiners');
+
+    // Parked Hot Dog Mobile offset-exit lifecycle: parked at truck (34.9, 0), player stepped off by (+1.75, +0.95).
+    const truckPos={x:34.9,y:0,z:0};
+    const parked={mode:'hotdog',x:truckPos.x,y:0,z:truckPos.z,interior:0,parkedAt:1000};
+    assert.equal(shouldStopParkedHotdog(parked,{occupiedBy:'7',selfId:'7',hotdogPos:truckPos,now:1100,idleLimitMs:300000}),false,
+      'stale pre-exit self-ID snapshot at truck pos must not stop parked PA');
+    assert.equal(shouldStopParkedHotdog(parked,{occupiedBy:null,selfId:'7',hotdogPos:truckPos,now:2000,idleLimitMs:300000}),false,
+      'unoccupied snapshot at truck pos must keep parked PA alive');
+    assert.equal(shouldStopParkedHotdog(parked,{occupiedBy:'8',selfId:'7',hotdogPos:truckPos,now:2100,idleLimitMs:300000}),true,
+      'different driver must stop parked PA');
+    assert.equal(shouldStopParkedHotdog(parked,{occupiedBy:null,selfId:'7',hotdogPos:{x:526.74,y:5.42,z:301.53},now:2200,idleLimitMs:300000}),true,
+      'server idle return relocation must stop parked PA');
+    assert.equal(shouldStopParkedHotdog(parked,{occupiedBy:null,selfId:'7',hotdogPos:truckPos,now:301000,idleLimitMs:300000}),true,
+      '5-min idle expiry must stop parked PA even when already at home spawn');
   }
 }
 

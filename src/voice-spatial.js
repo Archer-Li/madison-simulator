@@ -40,6 +40,15 @@ export function radioRangeFor(mode){
   return 0
 }
 
+export function shouldStopParkedHotdog(parked,{occupiedBy=null,selfId=null,hotdogPos=null,now=0,idleLimitMs=300000}={}){
+  if(!parked||parked.mode!=='hotdog')return false;
+  if(occupiedBy&&occupiedBy!=='local'&&occupiedBy!==selfId)return true;
+  if(hotdogPos&&Number.isFinite(hotdogPos.x)&&Number.isFinite(hotdogPos.z)&&
+    Math.hypot(hotdogPos.x-parked.x,hotdogPos.z-parked.z)>1.5)return true;
+  if(now-(parked.parkedAt||0)>=idleLimitMs)return true;
+  return false
+}
+
 /**
  * Pure deterministic 3D spatial attenuation for vehicle radio broadcast (PA).
  * Hot Dog Mobile reaches 50 m (full gain <= 6 m); other vehicles reach 5 m (full gain <= 1.5 m).
