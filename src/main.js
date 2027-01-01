@@ -1251,8 +1251,9 @@ function flightTelemetry(){
 }
 function telemetry(start=false){
   const radioVoice=friends?.voice;
-  radio.setPAAvailable(!!(radioVoice?.active&&radioVoice.enabled&&!radioVoice.deafened&&
-    (!radioVoice.room.public||radioVoice.room.radioSupported)));
+  radio.setPAAvailable(!!(radioVoice?.supported&&radioVoice.enabled&&!radioVoice.deafened&&
+    radioVoice.room.status==='live'&&(!radioVoice.room.public||radioVoice.room.radioSupported)),
+    !!(radioVoice?.micOpen&&!radioVoice.room?.public));
   radio.vehicle(!flying()&&state.mode);
   if(flying()){
     for(const {button} of invitations)button.hidden=true;

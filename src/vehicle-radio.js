@@ -53,6 +53,7 @@ export class VehicleRadio{
     this.on=false;
     this.broadcast=false;
     this.paAvailable=false;
+    this.paMicPriority=false;
     this.vehicleMode='';
     const button=this.button=document.createElement('button');
     button.id='radio-button';button.className='glass';button.hidden=true;
@@ -160,9 +161,10 @@ export class VehicleRadio{
     }
     this.queue(!!this.track)
   }
-  setPAAvailable(available){
-    if(this.paAvailable===available)return;
+  setPAAvailable(available,micPriority=false){
+    if(this.paAvailable===available&&this.paMicPriority===micPriority)return;
     this.paAvailable=available;
+    this.paMicPriority=micPriority;
     if(!available&&this.broadcast){
       this.broadcast=false;
       this.notifyBroadcast()
@@ -306,9 +308,10 @@ export class VehicleRadio{
     pa.disabled=!this.paAvailable||!track;
     const range=this.broadcastRange||5;
     pa.setAttribute('aria-pressed',String(this.broadcast));
-    pa.textContent=this.broadcast?`PA · ${range} m`:'Private';
+    pa.textContent=this.broadcast&&this.paMicPriority?'PA paused':this.broadcast?`PA · ${range} m`:'Private';
     pa.title=!this.paAvailable?'PA requires an active voice connection and a compatible room'
       :!track?'Add a track to enable PA'
+      :this.broadcast&&this.paMicPriority?'Friend Room mic in use. Close your mic to resume PA or click to cancel.'
       :this.broadcast
       ?`Broadcasting to nearby players within ${range} m (click for private)`
       :`Private to your tab (click to broadcast within ${range} m)`;

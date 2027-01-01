@@ -374,7 +374,8 @@ hiding the tab pauses playback.
 Playback starts **Private**. In a compatible multiplayer room with voice enabled,
 click **Private** to send the playing audio to nearby listeners within 5 m of a
 car or motorcycle, or 50 m of the Hot Dog Mobile. Click **PA** to return to
-private playback. Changing vehicles or leaving multiplayer also resets the switch.
+private playback. In Friend Rooms the microphone takes priority and PA resumes
+when you close the mic. Changing vehicles or leaving multiplayer resets the switch.
 Only share audio you have permission to broadcast. Your original files stay in
 this tab until you clear the queue or reload. Madison's [student radio](https://wsum.org/the-station/training/)
 inspired the feature. The station name and frequency are fictional.
