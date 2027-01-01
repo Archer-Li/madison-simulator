@@ -119,9 +119,13 @@ assert(trace.traceEvents.some(e=>e.cat==='tick'),'trace includes physics tick ev
 probe.setOtel(false);
 assert.equal(probe.active,false,'disabling OTel with HUD off deactivates probe cleanly');
 
-// 5. Native WebGPU runtime (no WebGL getContext) works cleanly with PerfProbe + OTel.
+// 5. Native WebGPU runtime (no WebGL getContext) works cleanly with PerfProbe + OTel
+//    and ingests adapter name & native timestamp-query GPU pass timings.
 const webgpuRuntime={
-  native:{},
+  native:{
+    adapter:{vendor:'apple',description:'Apple M3'},
+    timer:{latest:{passes:{shadow:1.2,scene:4.3,post:0.8},cpu:1.5,readback:0.9}},
+  },
   renderer:{info:{programs:[],render:{calls:8,triangles:2400},memory:{geometries:4,textures:2}}},
   state:{x:0,z:0,yaw:0,mode:'walk'},
   canvas:{width:1280,height:720},
@@ -129,11 +133,13 @@ const webgpuRuntime={
   scale:1,q:2,software:false,compact:false,
 };
 const wgProbe=new PerfProbe(webgpuRuntime,{quietConsole:true,otelEnabled:true});
-assert.equal(wgProbe.gpuLabel,'WebGPU');
+assert.equal(wgProbe.gpuLabel,'WebGPU · Apple M3');
 assert.equal(wgProbe.active,true);
 wgProbe.noteTick(1.8,16.67);
 wgProbe.beginFrame(5000,16.67,1.8,0.2);
 wgProbe.endFrame(5003);
+assert.equal(wgProbe.hasGpuSample,true,'ingests native WebGPU GPU pass timings');
+assert(Math.abs(wgProbe.emaGpu.total-6.3)<.01,'sums native WebGPU GPU passes');
 const wgOtel=wgProbe.otel.export();
 const backendAttr=wgOtel.resourceSpans[0].resource.attributes.find(a=>a.key==='madverse.backend');
 assert.equal(backendAttr?.value?.stringValue,'webgpu','OTel resource tags native WebGPU backend');

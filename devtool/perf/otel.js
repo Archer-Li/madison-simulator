@@ -19,10 +19,6 @@ export function randomHex(bytes){
   return out;
 }
 
-export function toUnixNano(ms=Date.now()){
-  return String(Math.round(ms))*'000000'===0?'0':`${Math.round(ms)}000000`;
-}
-
 export function toOtlpValue(v){
   if(typeof v==='boolean')return {boolValue:v};
   if(typeof v==='number'){
@@ -86,6 +82,7 @@ export class PerfOtel{
 
   setEnabled(enabled){
     this.enabled=!!enabled;
+    if(!this.enabled&&this.flushTimer){clearTimeout(this.flushTimer);this.flushTimer=0}
   }
 
   setEndpoint(raw){

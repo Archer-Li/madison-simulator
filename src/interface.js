@@ -251,7 +251,7 @@ export function page(key,{origin,settings,audio,touch,area,character,race,flock,
       ${optionRow('Reduce motion','Steady camera and no falling leaves','motion',settings.reduce)}
       ${optionRow('Performance tracker','Show GPU, CPU, latency & tick HUD and auto-log FPS drops (Shift+P)','perf',!!settings.perfHud)}
       ${optionRow('OpenTelemetry debug','Collect OTLP traces, metrics & FPS anomaly logs for debugging','otel',!!settings.otelEnabled)}
-      <label class="otel-row" for="otel-endpoint"><span>OTLP HTTP endpoint<small>Optional collector URL (e.g. http://localhost:4318). Leave blank for local export.</small></span>
+      <label class="otel-row" for="otel-endpoint" ${settings.otelEnabled?'':'hidden'}><span>OTLP HTTP endpoint<small>Optional collector URL (e.g. http://localhost:4318). Leave blank for local export.</small></span>
         <input type="url" id="otel-endpoint" placeholder="http://localhost:4318" value="${String(settings.otelEndpoint||'').replace(/"/g,'&quot;')}"></label>
       <button class="primary" data-do="close">Done</button>`];
     case 'pause':return ['Paused',`<p class="pauseloc">${icon('MapPin',17)}<span></span></p>

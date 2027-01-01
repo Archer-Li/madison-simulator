@@ -443,7 +443,9 @@ async function ensurePerf(){
       otelEnabled:settings.otelEnabled,
       otelEndpoint:settings.otelEndpoint,
     });
+    const prevOnHud=probe.onHudVisibility;
     probe.onHudVisibility=visible=>{
+      prevOnHud?.(visible);
       if(settings.perfHud!==visible){
         settings.perfHud=visible;
         panel.querySelector('[data-do="perf"]')?.setAttribute('aria-checked',String(visible));
@@ -1575,6 +1577,8 @@ function dispatch(what){
     case 'otel':{
       settings.otelEnabled=!settings.otelEnabled;
       panel.querySelector('[data-do="otel"]')?.setAttribute('aria-checked',String(settings.otelEnabled));
+      const otelRow=panel.querySelector('.otel-row');
+      if(otelRow)otelRow.hidden=!settings.otelEnabled;
       persist();
       if(settings.otelEnabled){
         if(game)ensurePerf().then(p=>p?.setOtel(true,settings.otelEndpoint));

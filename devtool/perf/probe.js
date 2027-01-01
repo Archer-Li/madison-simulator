@@ -22,7 +22,9 @@ const PERF_META=typeof __MADVERSE_PERF_META__!=='undefined'
   ?__MADVERSE_PERF_META__
   :{commit:'unknown',commitShort:'nogit',branch:'unknown',dirty:false,builtAt:null};
 
+const LOCAL_PERF_LOG=!import.meta.env||import.meta.env.DEV||import.meta.env.MODE==='perf';
 function isLocalPerfHost(){
+  if(!LOCAL_PERF_LOG)return false;
   if(typeof location==='undefined')return false;
   if(!/^https?:$/.test(location.protocol))return false;
   if(!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))return false;
@@ -467,6 +469,7 @@ export class PerfProbe{
     this.lastJitterLogAt=-Infinity;
     this.lastLowFpsLogAt=-Infinity;
     this.lastMetricEmitAt=0;
+    this.lastNativeTimer=null;
 
     // Per-frame scratch accumulators
     this.inFrame=false;
@@ -517,6 +520,10 @@ export class PerfProbe{
         this.gpu.enable(/ANGLE Metal/i.test(this.gpuRaw));
         this.compile=attachCompileHook(this.gl,this.compile);
         this.uploads.install();
+      }else{
+        const ad=this.runtime.native?.adapter;
+        const name=ad?.description||ad?.device||ad?.vendor||'';
+        this.gpuLabel=name?`WebGPU · ${name}`:'WebGPU';
       }
       this.otel.setResourceAttrs({
         'gpu.renderer':this.gpuLabel,
@@ -747,6 +754,22 @@ export class PerfProbe{
       shadowCpu:this.passCpu.shadow,tag,
       calls:rInfo.render.calls,tris:rInfo.render.triangles
     };
+    if(!this.gl){
+      const latest=this.runtime.native?.timer?.latest;
+      if(latest&&latest!==this.lastNativeTimer&&latest.passes){
+        this.lastNativeTimer=latest;
+        let total=0;
+        for(const ms of Object.values(latest.passes)){
+          if(Number.isFinite(ms)&&ms>=0)total+=ms;
+        }
+        if(total>0){
+          rec.gpuTotal=total;
+          const ga=this.hasGpuSample?.18:1;
+          this.emaGpu.total=this.emaGpu.total*(1-ga)+total*ga;
+          this.hasGpuSample=true;
+        }
+      }
+    }
     this.history[this.head]=rec;
     this.head=(this.head+1)%HISTORY;
     if(this.count<HISTORY)this.count++;
@@ -1070,7 +1093,7 @@ export class PerfProbe{
   }
 
   flushSessionLog(useBeacon=false){
-    if(!this.autoLog||this.sessionFlushDisabled||!this.sessionDirty||!this.sessionSpikes.length)return;
+    if(!LOCAL_PERF_LOG||!this.autoLog||this.sessionFlushDisabled||!this.sessionDirty||!this.sessionSpikes.length)return;
     this.sessionDirty=false;
     const body=JSON.stringify({file:this.sessionFile,data:this.buildSessionLog()});
     const url='/__madverse_perf/log?perflog=1';
