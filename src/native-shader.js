@@ -230,6 +230,7 @@ fn sceneVertex(v:Vertex)->Vary{
   }
   var m=obj.model;
   if(obj.fade.w>0.){m=m*mat4x4f(v.x,v.y,v.z,v.t);}
+  if(surfaceKind<0&&kind==8.&&obj.fade.y>0.){return visitorVertex(v,m);}
   var tint=v.coat.rgb;
   if(surfaceKind<0&&obj.fade.y>0.&&kind==14.){
     m=m*poses[u32(obj.fade.y)-1u+u32(round(v.hinge.x))];

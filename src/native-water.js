@@ -281,14 +281,15 @@ export async function createLakePass(d,layout,lighting,sky){
   const module=d.createShaderModule({label:'Lake',code:'diagnostic(off, derivative_uniformity);\n'+frameWGSL+shadowWGSL+skyWGSL+lakeWGSL});
   const errors=(await module.getCompilationInfo()).messages.filter(m=>m.type==='error');
   if(errors.length)throw Error(errors.map(m=>m.lineNum+' '+m.message).join('\n'));
-  const make=(label,entryPoint)=>d.createRenderPipelineAsync({label,
+  const make=(label,entryPoint,count=1)=>d.createRenderPipelineAsync({label,multisample:{count},
     layout:d.createPipelineLayout({bindGroupLayouts:[layout,sky.layout,lighting,bindings]}),
     vertex:{module,entryPoint:'lakeVS',buffers:[{arrayStride:12,attributes:[{shaderLocation:0,offset:0,format:'float32x3'}]}]},
     fragment:{module,entryPoint,targets:[{format:'rgba16float'}]},
     depthStencil:{format:'depth24plus',depthWriteEnabled:true,depthCompare:'less-equal'}
   });
   const pipeline=await make('Lake Mendota','lakeFS');
-  let receiver,pending;
+  let high,receiver,pending;
+  async function prepareHigh(){high=await make('Lake Mendota 4x','lakeFS',4)}
   function prepareReceiver(){
     return pending??=make('Water ray receivers','lakeReceiver').then(p=>{receiver=p})
   }
@@ -329,20 +330,21 @@ export async function createLakePass(d,layout,lighting,sky){
       field(u.lakeBed.value,4,true).createView(),field(u.focusField.value,2,true).createView(),color];
     group=d.createBindGroup({layout:bindings,entries:entries.map((resource,binding)=>({resource,binding}))})
   }
-  function update(r,g,scene,cam){
+  function update(r,g,scene,cam,quality=g.q){
     const weather=g.weather,u=weather.waterUniforms;
     if(!group){
       weather.spectrum=new LakeSpectrum();
       Object.assign(u,weather.spectrum.u);
       init(weather,u)
     }
-    weather.spectrum.update(g.time,g.q>0&&cam.position.z<240);
+    weather.spectrum.update(g.time,quality>0&&cam.position.z<240);
     // Reuse the city's sun invalidation, area test, clip plane and wake.
     // Route its mirror camera into the native half-resolution target.
+    // Photo previews can move the lens while simulation time is frozen.
     weather.reflect({
       getRenderTarget:()=>null,setRenderTarget(){},
       render:(scene,mirror)=>reflect(r,scene,mirror,g,color,depth)
-    },scene,cam,g.time,g.q,!!g.optics.capturing);
+    },scene,cam,g.time,quality,!!(g.optics.capturing||g.optics.photo||g.optics.temporal?.frames===0));
     if(version!==u.chopField.value.version){
       upload(d,chop,u.chopField.value,4);version=u.chopField.value.version
     }
@@ -369,5 +371,5 @@ export async function createLakePass(d,layout,lighting,sky){
     const eye=g.camera.position;
     if(receiver&&eye.y<=15&&eye.z<=140)draw(pass,r,g,view,receiver)
   }
-  return {update,draw,prepareReceiver,drawReceiver,destroy(){for(const item of resources)item.destroy()}}
+  return {update,draw,prepareHigh,get high(){return high},prepareReceiver,drawReceiver,destroy(){for(const item of resources)item.destroy()}}
 }

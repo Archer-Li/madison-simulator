@@ -49,11 +49,11 @@ function upload(d,attr){
   return buffer
 }
 
-export async function createSpray(d){
+export async function createSpray(d,count=1){
   const module=d.createShaderModule({label:'Hagenah fountain spray',code:sprayWGSL});
   const blend={color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},alpha:{srcFactor:'zero',dstFactor:'one'}};
   const pipeline=await d.createRenderPipelineAsync({
-    layout:'auto',primitive:{topology:'triangle-strip'},
+    layout:'auto',multisample:{count},primitive:{topology:'triangle-strip'},
     vertex:{module,entryPoint:'drop',buffers:[{arrayStride:32,stepMode:'instance',attributes:[
       {shaderLocation:0,format:'float32x4',offset:0},{shaderLocation:1,format:'float32x4',offset:16}
     ]}]},

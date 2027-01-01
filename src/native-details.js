@@ -156,7 +156,7 @@ struct Lantern {
 }
 `;
 
-export async function createDetails(d,game,surface,layout,lighting,module){
+export async function createDetails(d,game,surface,layout,lighting,module,count=1){
   const detailLayout=d.createBindGroupLayout({entries:[
     {binding:0,visibility:GPUShaderStage.VERTEX,texture:{sampleType:'unfilterable-float'}},
     {binding:1,visibility:GPUShaderStage.VERTEX,buffer:{type:'uniform'}}
@@ -169,7 +169,7 @@ export async function createDetails(d,game,surface,layout,lighting,module){
   const lantern=[3,2].map((n,i)=>({arrayStride:n*4,stepMode:'instance',
     attributes:[{shaderLocation:i,format:'float32x'+n,offset:0}]}));
   const pipeline=(vs,fs,buffers,add=false)=>d.createRenderPipelineAsync({
-    label:fs,layout:combined,vertex:{module,entryPoint:vs,buffers},
+    label:fs,layout:combined,multisample:{count},vertex:{module,entryPoint:vs,buffers},
     primitive:{topology:add?'triangle-strip':'triangle-list'},
     fragment:{module,entryPoint:fs,targets:[{format:'rgba16float',blend:{
       color:add?{srcFactor:'one',dstFactor:'one'}:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},

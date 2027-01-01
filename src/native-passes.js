@@ -1,3 +1,5 @@
+import {createCoverage} from './native-coverage.js';
+import {createContact} from './native-near-light.js';
 import {createWaterfront} from './native-waterfront.js';
 import {gardenMirror} from './native-pond.js';
 import {createLakePass} from './native-water.js';
@@ -17,7 +19,7 @@ export async function pipelines(d,game,format){
   const F=GPUShaderStage.FRAGMENT,V=GPUShaderStage.VERTEX;
   const layout=d.createBindGroupLayout({entries:[cameraBytes,192].map((minBindingSize,binding)=>({
     binding,visibility:F|V,buffer:{hasDynamicOffset:true,minBindingSize}
-  })).concat({binding:2,visibility:V,buffer:{type:"read-only-storage"}})});
+  })).concat({binding:2,visibility:F|V,buffer:{type:"read-only-storage"}})});
   const lighting=d.createBindGroupLayout({entries:[
     {binding:0,visibility:F,texture:{sampleType:'depth'}},
     {binding:1,visibility:F,sampler:{type:'comparison'}},
@@ -38,39 +40,56 @@ export async function pipelines(d,game,format){
     const errors=info.messages.filter(m=>m.type==='error');
     if(errors.length)throw Error(errors.map(m=>m.lineNum+' '+m.message).join('\n'))
   }
-  function pipeline(label,bind,vertex,fragment,compare='less-equal',write=true,blend,constants){
+  function pipeline(label,bind,vertex,fragment,compare='less-equal',write=true,blend,constants,count=1){
     const depthOnly=!fragment||fragment==='cut';
+    const cover=count===4&&[2,3,4,5,20,21].includes(constants?.surfaceKind);
     return d.createRenderPipelineAsync({label,layout:bind,
+      multisample:{count,alphaToCoverageEnabled:cover},
       vertex:{module,entryPoint:vertex,constants,buffers:vertex==='triangle'?[]:
         vertex==='cutLean'?[{arrayStride:20,attributes:[vertexBuffers[0].attributes[0],
           {shaderLocation:1,offset:12,format:'float16x4'}]},vertexBuffers[1]]:
         label==='Position casters'?[{arrayStride:12,attributes:[vertexBuffers[0].attributes[0]]},vertexBuffers[1]]:vertexBuffers},
       depthStencil:{format:'depth24plus',depthWriteEnabled:write,depthCompare:compare},
-      fragment:{module,entryPoint:fragment||'solidCaster',constants,targets:depthOnly?[{format:'r8unorm'}]:[{format:'rgba16float',blend}]}})
+      fragment:{module,entryPoint:fragment||'solidCaster',constants:cover?{...constants,coverEdges:true}:constants,targets:depthOnly?[{format:'r8unorm'}]:[{format:'rgba16float',blend}]}})
   }
   const main=make(surface.layout,lighting);
-  const specialized={};
-  // The same override specializes both stages. Terrain, vegetation and
-  // masonry never need the generic vertex skinning and cockpit paths.
-  const hot=[0,1,2,3,4,5,12,25,28].map(async surfaceKind=>{
-    specialized[surfaceKind]=await pipeline('Surface '+surfaceKind,main,'vertex','fragment','less-equal',true,undefined,{surfaceKind})
-  });
-  const [opaque,transparent,clear,shadow,lean,leaves,cutLean,skyPass,post,weather,spray,details,lake,waterfront,classify]=await Promise.all([
-    pipeline('Campus',main,'vertex','fragment'),
-    pipeline('Glass',main,'vertex','fragment','less-equal',false,alpha),
+  async function eye(count){
+    const specialized={};
+    const hot=[0,1,2,3,4,5,12,25,28];
+    if(count===4)hot.push(20,21);
+    const variants=hot.map(async surfaceKind=>{
+      specialized[surfaceKind]=await pipeline('Surface '+surfaceKind,main,'vertex','fragment','less-equal',true,undefined,{surfaceKind},count)
+    });
+    const [opaque,transparent,skyPass,spray,details,waterfront]=await Promise.all([
+      pipeline('Campus',main,'vertex','fragment','less-equal',true,undefined,undefined,count),
+      pipeline('Glass',main,'vertex','fragment','less-equal',false,alpha,undefined,count),
+      d.createRenderPipelineAsync({label:'Sky',layout:make(sky.layout),multisample:{count},
+        vertex:{module:skyModule,entryPoint:'triangle'},
+        depthStencil:{format:'depth24plus',depthWriteEnabled:false,depthCompare:'less-equal'},
+        fragment:{module:skyModule,entryPoint:'atmosphere',targets:[{format:'rgba16float'}]}}),
+      createSpray(d,count),createDetails(d,game,surface,layout,lighting,module,count),
+      createWaterfront(d,main,alpha,count),...variants
+    ]);
+    return {opaque,transparent,skyPass,spray,details,waterfront,specialized}
+  }
+  const [base,clear,shadow,lean,leaves,cutLean,post,weather,lake,contact,classify]=await Promise.all([
+    eye(1),
     pipeline('Clear cascade',make(),'triangle',null,'always'),
     pipeline('Casters',make(),'shadow'),pipeline('Position casters',make(),'shadow'),
     pipeline('Cutout casters',make(surface.layout),'cutFull','cut'),
     pipeline('Compact cutout casters',make(surface.layout),'cutLean','cut'),
-    d.createRenderPipelineAsync({label:'Sky',layout:make(sky.layout),
-      vertex:{module:skyModule,entryPoint:'triangle'},
-      depthStencil:{format:'depth24plus',depthWriteEnabled:false,depthCompare:'less-equal'},
-      fragment:{module:skyModule,entryPoint:'atmosphere',targets:[{format:'rgba16float'}]}}),
-    createPost(d,format),createWeather(d,'rgba16float'),createSpray(d),createDetails(d,game,surface,layout,lighting,module),
-    createLakePass(d,layout,lighting,sky),createWaterfront(d,main,alpha),
+    createPost(d,format),createWeather(d,'rgba16float'),createLakePass(d,layout,lighting,sky),createContact(d),
     d.createComputePipelineAsync({layout:'auto',compute:{
-      module:d.createShaderModule({code:clusterWGSL}),entryPoint:'classify'}}),...hot
+      module:d.createShaderModule({code:clusterWGSL}),entryPoint:'classify'}})
   ]);
+  let high,pending;
+  async function prepareHigh(){
+    return pending??=Promise.all([eye(4),createCoverage(d),lake.prepareHigh()]).then(([passes,coverage])=>{
+      high={...passes,coverage};
+      return high
+    })
+  }
+  if(game.q===2&&!game.software&&!game.compact)await prepareHigh();
   const sampler=d.createSampler({compare:'less-equal',magFilter:'linear',minFilter:'linear'});
   const buffer=(size,usage=GPUBufferUsage.STORAGE)=>d.createBuffer({size,usage:usage|GPUBufferUsage.COPY_DST});
   const lights=buffer(maxEmitters*48),bins=buffer(16*12*12*6*4),view=buffer(96,GPUBufferUsage.UNIFORM);
@@ -90,6 +109,10 @@ export async function pipelines(d,game,format){
       entries:[atlas,sampler,{buffer:lights},{buffer:bins},...fields.inputs,casters].map((resource,binding)=>({binding,resource}))})
   }
   const rayReceiver=()=>pipeline('Ray receivers',main,'rayReceiverVertex','rayReceiver');
-  return {layout,fields,waterfront,lake,details,rayReceiver,specialized,opaque,transparent,clear,shadow,lean,leaves,cutLean,skyPass,sky,surface,post,weather,spray,cluster,receivers,
-    destroy(){for(const r of [lake,details,fields,lights,bins,view,sky,surface,post,weather,spray])r.destroy()}}
+  return {layout,fields,contact,lake,rayReceiver,clear,shadow,lean,leaves,cutLean,sky,surface,post,weather,cluster,receivers,
+    ...base,get high(){return high},prepareHigh,
+    destroy(){
+      for(const r of [contact,lake,base.details,base.spray,fields,lights,bins,view,sky,surface,post,weather,
+        high?.coverage,high?.details,high?.spray])r?.destroy()
+    }}
 }

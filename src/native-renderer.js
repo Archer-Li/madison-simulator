@@ -1,6 +1,9 @@
+import {writeVisitor} from './native-visitors.js';
+import {writeContacts} from './native-contact.js';
 import {writeTraffic} from './native-traffic.js';
 import {writeWaterfront,waterfrontPass} from './native-waterfront.js';
 import {NativeRays} from './native-rays.js';
+import {NativeTemporal} from './native-temporal.js';
 import {RayBudget} from './ray-budget.js';
 import {packLawn} from './native-lawn.js';
 import {Frustum,Matrix4,Vector3} from 'three';
@@ -21,7 +24,6 @@ const uniform=(device,size)=>device.createBuffer({size,usage:GPUBufferUsage.UNIF
 const stride=768,capacity=1024;
 const byDistance=(a,b)=>a.order-b.order||a.z-b.z;
 const backToFront=(a,b)=>a.order-b.order||b.z-a.z;
-const reset=()=>{}; // Stateless spatial AA needs no history invalidation.
 export async function openNative(canvas,allowSoftware=false){
   if(!navigator.gpu)return null;
   const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
@@ -46,8 +48,9 @@ class NativeRenderer{
     this.poses=d.createBuffer({size:this.skin.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
     this.cameras=uniform(d,this.cameraData.byteLength);
     this.format=navigator.gpu.getPreferredCanvasFormat();
-    this.optics={primaryScale:1,wide:true,temporal:{reset},rays:new NativeRays(this),rayBudget:new RayBudget(),reflections:{},
+    this.optics={primaryScale:1,wide:true,rays:new NativeRays(this),rayBudget:new RayBudget(),reflections:{},
       clusters:new ClusterLight(),u:{exposure:{value:1}}};
+    this.optics.temporal=new NativeTemporal(this.optics.u);
     this.info={render:{calls:0,triangles:0,frame:0},reset:()=>{
       this.info.render.calls=this.info.render.triangles=0;this.info.render.frame++
     }};
@@ -55,7 +58,7 @@ class NativeRenderer{
       if(this.context&&this.errors.length>=2)this.recover(e.error.message);
       if(this.errors.length<12){this.errors.push(e.error.message);console.error(e.error.message)}
     });
-    this.gate={ready:()=>this.pending<2,submit:reset};this.pending=0;
+    this.gate={ready:()=>this.pending<2,submit(){}};this.pending=0;
     d.lost.then(info=>{
       // Initialization also disposes abandoned devices. Only the live
       // renderer must restart when the underlying device goes away.
@@ -65,6 +68,7 @@ class NativeRenderer{
   async prepare(game){
     this.game=game;nativeEnvironment(game);
     this.p=await pipelines(this.device,game,this.format);
+    await this.p.post.prepare(this.optics.temporal);
     // writeTexture has consumed these CPU staging arrays by now. Keep
     // the palette, which the vegetation generators still read.
     for(const key of ['closeTex','reliefMap']){
@@ -99,6 +103,14 @@ class NativeRenderer{
   // on the entire attachment, so clear each dirty rectangle by drawing it.
   clear(){this.clearTile=true}
   clearDepth(){this.overlay=true}
+  cockpitDepth(){
+    if(!this.overlayDepth){
+      this.overlayDepth=this.device.createTexture({label:'Cockpit depth',size:[this.color.width,this.color.height],
+        format:'depth24plus',usage:textureUsage()});
+      this.overlayView=this.overlayDepth.createView()
+    }
+    return this.foreground=this.overlayView
+  }
   updateWeather(game,dt){
     nativeWeather(game);
     updateParticles(game,dt)
@@ -107,6 +119,7 @@ class NativeRenderer{
   begin(){
     updateEnvironment(this.game);
     const {device:d,domElement:{width:w,height:h},game:g,p}=this;
+    this.foreground=null;
     this.optics.rays.begin();
     this.timer?.begin(this.frames);
     this.encoder=d.createCommandEncoder({label:'Campus frame'});
@@ -114,10 +127,18 @@ class NativeRenderer{
     this.cache.begin();this.count=0;this.bones=0;this.views=0;this.overlay=false;this.target=null;
     if(!this.color||w!==this.color.width||h!==this.color.height){
       this.color?.destroy();this.depth?.destroy();
-      const make=format=>d.createTexture({format,size:[w,h],usage:textureUsage()});
+      const make=format=>d.createTexture({format,size:[w,h],usage:textureUsage()|GPUTextureUsage.COPY_DST});
+      this.overlayDepth?.destroy();this.overlayDepth=this.overlayView=null;
       this.optics.image=this.color=make('rgba16float');this.depth=make('depth24plus');
       this.hdr=this.color.createView();this.z=this.depth.createView()
     }
+    const high=g.q===2&&!g.software&&!g.compact;
+    if(high&&!p.high&&!this.compilingHigh){
+      this.compilingHigh=p.prepareHigh().catch(error=>this.recover(error))
+    }
+    this.multisample=high&&p.high?p.high.coverage.resize(w,h):null;
+    if(!high)p.high?.coverage.destroy();
+    this.optics.samples=this.multisample?4:1;
     const {width,height}=g.light.target;
     if(this.atlas?.width!==width||this.atlas?.height!==height){
       this.atlas?.destroy();
@@ -165,7 +186,7 @@ class NativeRenderer{
     ]});
     return this.pages[id]={group,buffer,data:new Float32Array(capacity*64)}
   }
-  draw(pass,list,scene,cam,view,shadow,receiver=null){
+  draw(pass,list,scene,cam,view,shadow,receiver=null,eye=this.p){
     const {p,cache}=this;
     let pipeline,last;
     for(const item of list){
@@ -188,8 +209,8 @@ class NativeRenderer{
       if(info.skip&&!shadow)continue;
       const cut=shadow&&info.kind!==0;
       const mesh=cache.mesh(g,shadow,cut);
-      const waterside=info.waterfront?waterfrontPass(p.waterfront,info):null;
-      const next=receiver??waterside??(shadow?(cut?(mesh.vertex?p.leaves:p.cutLean):mesh.vertex?p.shadow:p.lean):info.transparent?p.transparent:a.jointIds?p.opaque:p.specialized[info.kind]??p.opaque);
+      const waterside=info.waterfront?waterfrontPass(eye.waterfront,info):null;
+      const next=receiver??waterside??(shadow?(cut?(mesh.vertex?p.leaves:p.cutLean):mesh.vertex?p.shadow:p.lean):info.transparent?eye.transparent:a.jointIds?eye.opaque:eye.specialized[info.kind]??eye.opaque);
       if(next!==pipeline){
         pipeline=next;pass.setPipeline(next);last=null;
         if(!shadow)pass.setBindGroup(2,this.receiver)
@@ -210,6 +231,9 @@ class NativeRenderer{
           for(const bone of rig)bone.toArray(this.skin,16*this.bones++)
         }
         if(info.waterfront)writeWaterfront(this,info.kind,m.uniforms,data,k);
+        if(!shadow&&info.kind===8&&(!rig||!data[k+29]||!writeVisitor(this,data,k,m)))continue;
+        if(!shadow&&(info.kind===60||info.kind===61)&&
+          !writeContacts(this,data,k,m.uniforms.bodies.value.image))continue;
         const group=p.surface.forMaterial(m);
         if(last!==group){pass.setBindGroup(1,group);last=group}
       }
@@ -222,6 +246,22 @@ class NativeRenderer{
     }
   }
   render(scene,cam){
+    if(this.target||this.overlay)return this.drawScene(scene,cam);
+    // The shadow atlas, mirror cameras and simulation have already advanced.
+    // Only the eye pass is repeated for the four shutter samples. Submit
+    // each sample before replacing the shared camera and parameter buffers.
+    const temporal=this.optics.temporal;
+    if(!cam.parent)cam.updateMatrixWorld();
+    temporal.configure(this,scene,cam);
+    for(let i=0;i<temporal.exposures;i++){
+      if(i)this.begin();
+      temporal.start(cam,i);
+      try{this.drawScene(scene,cam)}
+      finally{temporal.restore(cam)}
+      if(i+1<temporal.exposures)this.finish(false)
+    }
+  }
+  drawScene(scene,cam){
     const {game:g,p,encoder}=this;
     const shadow=!!this.target,overlay=this.overlay;
     const outside=!shadow&&!overlay&&!g.interior;
@@ -267,22 +307,27 @@ class NativeRenderer{
       }
       this.draw(pass,opaque,scene,cam,view,true);return
     }
+    const ms=!overlay&&this.multisample;
+    const eye=ms?p.high:p;
     const color={view:this.hdr,loadOp:overlay?'load':'clear',clearValue:[.18,.22,.27,1],storeOp:'store'};
     const fx=outside&&particleState(g),wet=fx&&(fx.rain?.visible||fx.points.visible);
     const rays=this.optics.rays;
     const trace=rays.active&&(outside||(overlay&&scene===g.kayak?.scene));
-    const pass=encoder.beginRenderPass({label:overlay?'Cockpit':'Campus',colorAttachments:[color],
+    const pass=encoder.beginRenderPass({label:overlay?'Cockpit':'Campus',
+      colorAttachments:[ms?{...color,view:ms.color,resolveTarget:this.hdr,storeOp:'discard'}:color],
       timestampWrites:this.timer?.pass(overlay?'cockpit':'scene'),
-      depthStencilAttachment:{view:this.z,depthLoadOp:'clear',depthClearValue:1,depthStoreOp:wet||trace?'store':'discard'}});
-    this.draw(pass,opaque.sort(byDistance),scene,cam,view,false);
+      depthStencilAttachment:{view:ms?ms.depth:overlay?this.cockpitDepth():this.z,depthLoadOp:'clear',depthClearValue:1,depthStoreOp:ms||outside||trace||this.optics.temporal.active?'store':'discard'}});
+    this.draw(pass,opaque.sort(byDistance),scene,cam,view,false,null,eye);
     if(outside){
-      p.lake.draw(pass,this,g,view);
-      pass.setPipeline(p.skyPass);pass.setBindGroup(0,this.page(0).group,[view,0]);pass.setBindGroup(1,p.sky.group);pass.draw(3);
-      p.details.draw(pass,g,leaves,lanterns,view)
+      p.lake.draw(pass,this,g,view,ms?p.lake.high:undefined);
+      pass.setPipeline(eye.skyPass);pass.setBindGroup(0,this.page(0).group,[view,0]);pass.setBindGroup(1,p.sky.group);pass.draw(3);
+      eye.details.draw(pass,g,leaves,lanterns,view)
     }
-    this.draw(pass,alpha.sort(backToFront),scene,cam,view,false);
-    if(outside)p.spray.draw(pass,g);
+    this.draw(pass,alpha.sort(backToFront),scene,cam,view,false,null,eye);
+    if(outside)eye.spray.draw(pass,g);
     pass.end();
+    if(ms)eye.coverage.resolve(encoder,this.z);
+    if(outside)p.contact.render(this,view);
     if(trace)rays.render(view,scene,cam,opaque,alpha,overlay);
     if(!overlay)this.particleInstances=0;
     if(wet){
@@ -300,16 +345,18 @@ class NativeRenderer{
     }
     // Match WebGL's patch selection after the caster passes. Keep instances
     // visible from the reflected camera as well as from the main view.
-    g.landscape.view.render(g.landscape.cells,cam,g.q>0&&cam.position.y<15&&cam.position.z<135);
-    this.p.lake.update(this,g,scene,cam);
+    const quality=this.optics.capturing&&!g.software?Math.max(1,g.q):g.q;
+    g.landscape.view.render(g.landscape.cells,cam,quality>0&&cam.position.y<15&&cam.position.z<135);
+    this.p.lake.update(this,g,scene,cam,quality);
     this.p.surface.pond.update(this,g,scene,cam);
     this.district.draw(this,scene,cam,g.stream)
   }
-  finish(){
+  finish(present=true){
     const {encoder,device:d,game:g}=this;
     this.p.fields.update();
-    this.p.post.draw(encoder,this.hdr,this.context.getCurrentTexture().createView(),
-      this.optics.u.exposure.value,g.settings.bloom!==false,this.color.width,this.color.height,this.timer);
+    this.p.post.draw(encoder,this.hdr,present?this.context.getCurrentTexture().createView():null,
+      this.optics.u.exposure.value,g.settings.bloom!==false,this.color.width,this.color.height,this.timer,
+      this.optics.temporal,this.foreground);
     d.queue.writeBuffer(this.cameras,0,this.cameraData,0,this.views*stride/4);
     for(let i=0;i*capacity<this.count;i++){
       const page=this.pages[i];

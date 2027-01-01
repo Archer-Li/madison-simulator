@@ -8,8 +8,10 @@ export function instrumentNative(file,source){
   const {edit,before,after,result}=patch(file,source);
   switch(file){
     case 'native-renderer.js':
+      edit('temporal.configure(this,scene,cam);','temporal.configure(this,scene,cam,!globalThis.__lightLab.mode);');
       edit('1-.55*dusk,this.optics.u.exposure.value],j+44);','1-.55*dusk,globalThis.__lightLab.code],j+44);');
-      edit('if(outside)p.spray.draw(','if(outside&&!globalThis.__lightLab.component)p.spray.draw(');
+      edit('if(outside)p.contact.render(', 'if(outside&&!globalThis.__lightLab.component)p.contact.render(');
+      edit('if(outside)eye.spray.draw(','if(outside&&!globalThis.__lightLab.component)eye.spray.draw(');
       edit('this.particleInstances=p.weather.draw','this.particleInstances=globalThis.__lightLab.component?0:p.weather.draw');
       break;
     case 'native-shader.js':
@@ -88,6 +90,7 @@ var<private> labCloud:f32;`);
       for(const [id,start] of [[34,'  let y=luma(color);'],[35,'  color*=mix(vec3f(.951,.99,1.057),'],[36,'  var s=srgb(shoulder(color));']]){
         before(start,`  if(stage==${id}){return vec4f(srgb(color*gain),1.);}`);
       }
+      before('  if(finishFX.y>0.){','  if(stage==38){return vec4f(s,1.);}');
       before('  s+=.16*s*','  if(stage==37){return vec4f(s,1.);}');
       return result().replaceAll('config.','labPost[0].');
     case 'native-surface.js':

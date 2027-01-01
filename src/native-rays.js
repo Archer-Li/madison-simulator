@@ -150,8 +150,9 @@ export class NativeRays{
       groups.forEach((items,i)=>c.setBindGroup(i,bind(d,pipeline,i,items)));
       c.dispatchWorkgroups(Math.ceil(out.width/8),Math.ceil(out.height/8));c.end()
     };
+    const z=boat?r.cockpitDepth():r.z;
     const trace=(pipeline,out,extra,label)=>run(pipeline,out,[[frame],
-      [{buffer:this.params},{buffer:this.atlas},palette,repeat,r.z,out.createView(),...extra],Object.assign([r.maps,pcf],{10:r.casterView})],label);
+      [{buffer:this.params},{buffer:this.atlas},palette,repeat,z,out.createView(),...extra],Object.assign([r.maps,pcf],{10:r.casterView})],label);
     trace(reflect,this.reflection,[normals,depth],'rayReflection');
     if(!boat){
       trace(bounce,this.raw,[null,null,this.history.createView()],'rayLight');
@@ -163,7 +164,7 @@ export class NativeRays{
       colorAttachments:[{view:r.hdr,loadOp:'load',storeOp:'store'}]});
     const apply=(pipeline,field)=>{
       merge.setPipeline(pipeline);
-      merge.setBindGroup(0,bind(d,pipeline,0,[frame,r.z,field.createView(),normals]));
+      merge.setBindGroup(0,bind(d,pipeline,0,[frame,z,field.createView(),normals]));
       merge.draw(3)
     };
     if(!boat)apply(indirect,this.diffuse);

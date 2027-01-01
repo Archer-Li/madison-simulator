@@ -174,12 +174,13 @@ fn sky(dir:vec3f)->vec3f{
 `;
 
 // Two small (quarter width, quarter height) targets, allocated only when
-// bloom is enabled. Keep full-resolution AA, exposure and transfer in one pass.
+// bloom is enabled. Grading is shared by single frames and history writes.
 const postWGSL=`
 @group(0) @binding(0) var source:texture_2d<f32>;
 @group(0) @binding(1) var glow:texture_2d<f32>;
 @group(0) @binding(2) var linearClamp:sampler;
 @group(0) @binding(3) var<uniform> config:vec4f; // reciprocal dimensions, meter, bloom
+@group(0) @binding(4) var<uniform> finishFX:vec4f; // time, outdoors, spatial AA strength
 @vertex fn screen(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
   return vec4f(f32((i<<1u)&2u)*2.-1.,f32(i&2u)*2.-1.,0.,1.);
 }
@@ -218,6 +219,7 @@ fn resolve(uv:vec2f)->vec3f{
   let dx=vec2f(config.x,0.);
   let dy=vec2f(0.,config.y);
   let center=sampleScene(uv);
+  if(finishFX.z==0.){return center;}
   let l=sampleScene(uv-dx);
   let r=sampleScene(uv+dx);
   let t=sampleScene(uv-dy);
@@ -232,7 +234,7 @@ fn resolve(uv:vec2f)->vec3f{
   let along=.5*(sampleScene(uv+span)+sampleScene(uv-span));
   let edge=smoothstep(threshold,2.6*threshold,strength);
   let filtered=.49*center+.41*along+.025*(l+r+t+b);
-  return mix(center,filtered,edge);
+  return mix(center,filtered,edge*finishFX.z);
 }
 fn shoulder(c:vec3f)->vec3f{
   let peak=max(c.r,max(c.g,c.b));
@@ -245,7 +247,7 @@ fn shoulder(c:vec3f)->vec3f{
 fn srgb(c:vec3f)->vec3f{
   return select(12.92*c,1.055*pow(c,vec3f(1./2.4))-vec3f(.055),c>vec3f(.0031308));
 }
-@fragment fn display(@builtin(position) p:vec4f)->@location(0) vec4f{
+fn develop(p:vec4f)->vec4f{
   let uv=p.xy*config.xy;
   var color=max(resolve(uv),vec3f(0.));
   if(config.w>0.){color+=config.w*bloomInput(textureSampleLevel(glow,linearClamp,uv,0.).rgb);}
@@ -254,7 +256,16 @@ fn srgb(c:vec3f)->vec3f{
   color*=mix(vec3f(.951,.99,1.057),vec3f(1.015,1.,.987),smoothstep(.08,.54,y));
   var s=srgb(shoulder(color));
   s+=.16*s*(vec3f(1.)-s)*(s*2.-vec3f(.867));
+  if(finishFX.y>0.){
+    let lens=(uv-.5)*1.5;
+    let phase=p.xy+floor(finishFX.x*17.);
+    let noise=fract(52.982*fract(dot(phase,vec2f(.06711056,.00583715))));
+    s=s*(1.024-.121*dot(lens,lens))+(noise-.5)*.0105;
+  }
   return vec4f(s,1.);
+}
+@fragment fn display(@builtin(position) p:vec4f)->@location(0) vec4f{
+  return develop(p);
 }
 `;
 
@@ -262,7 +273,8 @@ export async function createPost(d,format){
   const visibility=GPUShaderStage.FRAGMENT;
   const layout=d.createBindGroupLayout({entries:[
     {binding:0,visibility,texture:{}},{binding:1,visibility,texture:{}},
-    {binding:2,visibility,sampler:{}},{binding:3,visibility,buffer:{type:'uniform'}}
+    {binding:2,visibility,sampler:{}},{binding:3,visibility,buffer:{type:'uniform'}},
+    {binding:4,visibility,buffer:{type:'uniform'}}
   ]});
   const pipeLayout=d.createPipelineLayout({bindGroupLayouts:[layout]});
   const module=d.createShaderModule({label:'HDR output',code:postWGSL});
@@ -271,9 +283,11 @@ export async function createPost(d,format){
       fragment:{module,entryPoint,targets:[{format:entryPoint==='display'?format:'rgba16float'}]}})));
   const sampler=d.createSampler({minFilter:'linear',magFilter:'linear'});
   const uniform=d.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  const fx=d.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  const effects=new Float32Array(4);
   const values=new Float32Array(4);
   function bind(src,glow=src){
-    return d.createBindGroup({layout,entries:[src,glow,sampler,{buffer:uniform}]
+    return d.createBindGroup({layout,entries:[src,glow,sampler,{buffer:uniform},{buffer:fx}]
       .map((resource,binding)=>({resource,binding}))})
   }
   function pass(encoder,pipeline,group,view,timer){
@@ -285,7 +299,7 @@ export async function createPost(d,format){
     raw?.destroy();glow?.destroy();
     raw=glow=previous=down=blurred=final=first=last=null
   }
-  function draw(encoder,hdrView,outputView,exposure,bloomEnabled,width,height,timer){
+  function draw(encoder,hdrView,outputView,exposure,bloomEnabled,width,height,timer,temporal,overlay){
     const w=Math.ceil(width/4),h=Math.ceil(height/4);
     if(raw&&(!bloomEnabled||w!==raw.width||h!==raw.height))release();
     if(bloomEnabled&&!raw){
@@ -299,8 +313,15 @@ export async function createPost(d,format){
     }
     values[0]=1/width;values[1]=1/height;values[2]=exposure;values[3]=bloomEnabled ? .067 : 0;
     d.queue.writeBuffer(uniform,0,values);
+    effects[0]=temporal.time;effects[1]=+temporal.outdoor;effects[2]=temporal.spatial;
+    d.queue.writeBuffer(fx,0,effects);
     if(bloomEnabled){pass(encoder,extract,down,first,timer);pass(encoder,blur,blurred,last,timer)}
-    pass(encoder,display,final,outputView,timer)
+    if(temporal.active)temporal.draw(encoder,final,outputView,timer,overlay);
+    else pass(encoder,display,final,outputView,timer)
   }
-  return {draw,destroy(){release();uniform.destroy()}}
+  let history;
+  return {draw,prepare(temporal){
+    history=temporal;
+    return history.prepare(d,format,layout,postWGSL)
+  },destroy(){release();history?.destroy();uniform.destroy();fx.destroy()}}
 }

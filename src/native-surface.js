@@ -1,3 +1,5 @@
+import {contactWGSL} from './native-contact.js';
+import {visitorWGSL} from './native-visitors.js';
 import {trafficWGSL} from './native-traffic.js';
 import {waterfrontKind} from './native-waterfront.js';
 import {armoryWGSL} from './armory-light.js';
@@ -39,7 +41,8 @@ export function classify(material,geometry,object){
   const u=material.uniforms||{},a=geometry.attributes;
   const waterfront=waterfrontKind(material,a,object);
   if(waterfront)return {kind:waterfront,waterfront:true,transparent:material.transparent};
-  if(material.colorWrite===false||a.emitter||a.leafOrigin||a.rainSeed||u.bodies||
+  if(u.bodies)return {kind:a.who?61:60,transparent:true};
+  if(material.colorWrite===false||a.emitter||a.leafOrigin||a.rainSeed||
      object.name==='Rain streaks'||(!material.depthWrite&&material.side===1&&u.skyDome&&!a.tint))return {skip:true};
   const kind=(material.userData?.raySurface==='enamel'||material.userData?.terraceEnamel)?24:u.notices?25:object.name==='Hearths'?11:
     material.userData?.fieldWire?30:
@@ -98,7 +101,10 @@ ${architectureWGSL}
 ${streetWGSL}
 ${vehicleWGSL}
 ${trafficWGSL}
+${visitorWGSL}
+${contactWGSL}
 ${terraceWGSL}
+override coverEdges:bool=false;
 fn deform(p:vec3f,n:vec3f,tile:f32,uv:vec2f,hinge:vec3f)->vec3f {
   let k=select(i32(obj.params.x),surfaceKind,surfaceKind>=0);
   let t=frame.eyeTime.w;
@@ -697,6 +703,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   let point=i.world;
   let delta=select(frame.eyeTime.xyz-point,-point,frame.counts.w==2.);
   let dist=max(.0001,length(delta));
+  if(k==60||k==61){return visitorContact(i,k==61);}
   if(k==30){
     // fieldWire uses a transparent ribbon for iron bars, nets and chain link.
     // Average the wire coverage as its period shrinks below one pixel.
@@ -826,7 +833,10 @@ fn surface(i:Vary,front:bool)->vec4f {
       let gaps=campusHash(floor(uv*vec2f(118.,96.)));
       cut+=frame.foliageYear.x*smoothstep(.18,.38,uv.y)*(1.-.8*wood)*(.12+.68*smoothstep(.3,.62,gaps));
     }
-    if(leaf.a<cut){discard;return vec4f(0.);}
+    if(coverEdges){
+      let w=clamp(fwidth(leaf.a)*.461,.055,.32);
+      opacity=smoothstep(max(.018,cut-w),cut+w,leaf.a);
+    }else if(leaf.a<cut){discard;return vec4f(0.);}
     if(k==21&&(id==72||id==73)){
       // Florets store brightness, centre mask and vein relief, not RGB.
       let stamp=leaf.rgb/max(.147,leaf.a);
@@ -896,10 +906,16 @@ fn surface(i:Vary,front:bool)->vec4f {
     return vec4f(lit*lit*(day+.06+localLights(point,normal)),1.);
   }else if(cockpit){
     return vec4f(riderFinish(i,id,color,n,view),opacity);
-  }else if(k==8||k==13||(k==10&&id>0)){
-    if(k==8){
-      uv=select(vec2f(uv.x,(1.+2.*uv.y)/3.),vec2f((i.tile-1.+uv.x)*.5,uv.y/3.),id>0);
+  }else if(k==8){
+    color=visitorColor(i);
+    if(obj.coach.w>.5){
+      let warm=saturate(dot(n,normalize(vec3f(.47,.83,.32))));
+      let bounce=saturate(dot(n,normalize(vec3f(-.22,.31,-1.))));
+      let portrait=color*(vec3f(.713,.621,.529)*(.917+.141*n.y)+vec3f(.433,.344,.284)*warm+
+        vec3f(.258,.283,.315)*bounce);
+      return vec4f(portrait*portrait,1.);
     }
+  }else if(k==13||(k==10&&id>0)){
     let texel=textureSample(detailSheet,clamped,uv);
     if(texel.a<.4&&(k!=8||id==2)){discard;return vec4f(0.);}
     color*=texel.rgb;

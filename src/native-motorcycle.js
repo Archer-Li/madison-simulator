@@ -306,7 +306,7 @@ export class MotorcyclePass{
     scene.updateMatrixWorld();cam.updateMatrixWorld();
     const view=r.view(cam,2),group=this.bindings(seat);
     const pass=r.encoder.beginRenderPass({label:'Motorcycle cockpit',timestampWrites:r.timer?.pass('cockpit'),
-      colorAttachments:[{view:r.hdr,loadOp:'load',storeOp:'store'}],depthStencilAttachment:depth(r.z)});
+      colorAttachments:[{view:r.hdr,loadOp:'load',storeOp:'store'}],depthStencilAttachment:{...depth(r.cockpitDepth()),depthStoreOp:'store'}});
     const draw=(o,pipeline)=>{
       const g=o.geometry,mesh=r.cache.mesh(g,false,false);
       // The packed 4-byte rig lives as long as the cache entry. There is

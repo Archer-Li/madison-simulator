@@ -14,7 +14,7 @@ export const vertexBuffers=[
   }))}
 ];
 const half=DataUtils.toHalfFloat;
-const layer=(a,i)=>a.tile?.getX(i)??a.source?.getX(i)??a.region?.getX(i)??a.coat?.getW(i)??a.footprint?.getW(i)??0;
+const layer=(a,i)=>a.tile?.getX(i)??a.source?.getX(i)??a.region?.getX(i)??a.coat?.getW(i)??a.footprint?.getW(i)??a.actor?.getX(i)??a.who?.getX(i)??0;
 // Off-screen cutouts keep only position, UV and the packed layer code.
 // The eye pass may promote this to a full mesh later in the same encoder.
 function packCutout(g){
@@ -55,7 +55,16 @@ function pack(g){
       const ids=a.jointIds,w=a.weights;
       bits[k+4]=half(w.getX(i));bits[k+5]=half(w.getY(i));bits[k+6]=half(w.getZ(i));
       bits[k+8]=half(ids.getX(i)+16*ids.getY(i));bits[k+9]=half(ids.getZ(i)+16*ids.getW(i));
-      bits[k+10]=half(w.getW(i))
+      bits[k+10]=half(w.getW(i));
+      // Two spare half components each store a pair of five-bit weights
+      // exactly. Preserve the original eight-bit fabric ID separately.
+      const face=a.mimic;
+      if(face){
+        const pair=(x,y)=>half(Math.round(x*31)+32*Math.round(y*31));
+        bits[k+3]=pair(face.getX(i),face.getY(i));
+        bits[k+11]=pair(face.getZ(i),face.getW(i));
+        if(a.region.getX(i)===0&&face.getW(i)>.5)bits[k+7]=half(128-Math.round(face.getW(i)*255))
+      }
     }else if(a.axis){
       // Split high door codes from the local pivot for half precision.
       const axis=a.axis.getX(i),tag=Math.round(axis/100)*100;
