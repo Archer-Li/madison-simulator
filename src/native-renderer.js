@@ -1,3 +1,5 @@
+import {writeRider} from './native-rider.js';
+import {writeMachine} from './native-machine.js';
 import {writeVisitor} from './native-visitors.js';
 import {writeContacts} from './native-contact.js';
 import {writeTraffic} from './native-traffic.js';
@@ -21,7 +23,7 @@ import {ranges} from './cascades.js';
 
 const textureUsage=()=>GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING;
 const uniform=(device,size)=>device.createBuffer({size,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
-const stride=768,capacity=1024;
+const stride=768,capacity=1024,actorPoses=15*512;
 const byDistance=(a,b)=>a.order-b.order||a.z-b.z;
 const backToFront=(a,b)=>a.order-b.order||b.z-a.z;
 export async function openNative(canvas,allowSoftware=false){
@@ -44,7 +46,8 @@ class NativeRenderer{
     this.frustum=new Frustum();this.matrix=new Matrix4();this.inverse=new Matrix4();
     this.center=new Vector3();this.district=new DistrictView();
     this.pages=[];this.cameraData=new Float32Array(stride*16/4);
-    this.skin=new Float32Array(15*16*512);
+    // Keep room for the tackle overlay and ripples even in a full crowd.
+    this.skin=new Float32Array((actorPoses+96)*16);
     this.poses=d.createBuffer({size:this.skin.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
     this.cameras=uniform(d,this.cameraData.byteLength);
     this.format=navigator.gpu.getPreferredCanvasFormat();
@@ -222,15 +225,18 @@ class NativeRenderer{
         data.set([c?.r??1,c?.g??1,c?.b??1,m.opacity??1],k+16);
         data.set([info.kind,a.tile||a.coat?1:0,a.tint||a.color||a.coat?1:0,a.normal?1:0],k+20);
         data.set(info.extra||[0,0,0,0],k+24);data[k+28]=info.kind===28||info.kind===7?0:info.extra?.[3]||0;
+        if(info.kind===7&&!writeRider(this,data,k,m.uniforms))continue;
         if(info.kind===9)writeTraffic(data,k+32,m.uniforms);
-        const rig=a.jointIds?m.uniforms?.skin?.value:a.joint&&info.kind===14?m.uniforms?.pose?.value:null;
+        const rig=a.jointIds?m.uniforms?.skin?.value:a.joint&&info.kind===14?m.uniforms?.pose?.value:
+          a.joint&&info.kind===62?m.uniforms.moves.value:null;
         data[k+31]=o.isInstancedMesh?1:0;
         data[k+29]=0;data[k+30]=o.isInstancedMesh&&a.hinge?1:0;
-        if(rig&&this.bones+rig.length<=this.skin.length/16){
+        if(rig&&this.bones+rig.length<=actorPoses){
           data[k+29]=1+this.bones;
           for(const bone of rig)bone.toArray(this.skin,16*this.bones++)
         }
         if(info.waterfront)writeWaterfront(this,info.kind,m.uniforms,data,k);
+        if(!shadow&&(info.kind===62||info.kind===63)&&!writeMachine(this,data,k,o,m))continue;
         if(!shadow&&info.kind===8&&(!rig||!data[k+29]||!writeVisitor(this,data,k,m)))continue;
         if(!shadow&&(info.kind===60||info.kind===61)&&
           !writeContacts(this,data,k,m.uniforms.bodies.value.image))continue;
@@ -242,7 +248,8 @@ class NativeRenderer{
       if(g.index){
         pass.setIndexBuffer(mesh.index,mesh.format);pass.drawIndexed(count,instances,first)
       }else pass.draw(count,instances,first);
-      this.info.render.triangles+=Math.floor(count/3)*instances;this.info.render.calls++
+      if(!o.isLine)this.info.render.triangles+=Math.floor(count/3)*instances;
+      this.info.render.calls++
     }
   }
   render(scene,cam){
@@ -272,7 +279,9 @@ class NativeRenderer{
     const view=this.view(cam,overlay?2:g.interior?1:0);
     const opaque=[],alpha=[],leaves=[],lanterns=[],particles=particleState(g);
     scene.traverseVisible(o=>{
-      if(!o.isMesh||!cam.layers.test(o.layers)||o===g.weather?.sky||o===g.weather?.water||o===particles?.rain||o===particles?.points)return;
+      // Visiting anglers submit a non-indexed continuous line strip.
+      const line=!shadow&&o.isLine&&o.material?.isLineBasicMaterial&&!o.isLineSegments&&!o.isLineLoop;
+      if((!o.isMesh&&!line)||!cam.layers.test(o.layers)||o===g.weather?.sky||o===g.weather?.water||o===particles?.rain||o===particles?.points)return;
       const geo=o.geometry;
       if(!geo.attributes.position?.count||!geo.drawRange.count)return;
       const instances=o.isInstancedMesh?o.count:1;

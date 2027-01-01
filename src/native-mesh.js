@@ -29,7 +29,7 @@ function packCutout(g){
 }
 function pack(g){
   const a=g.attributes,p=a.position,n=a.normal,u=a.spot||a.uv,t=a.tint||a.color||a.coat||a.footprint;
-  const wake=a.flow||a.trail;
+  const wake=a.flow||a.trail||a.spray;
   const h=a.hinge||a.wallDelta||a.heightDelta||a.lever;
   const data=new Float32Array(p.count*11),bits=new Uint16Array(data.buffer);
   for(let i=0,j=0;i<p.count;i++,j+=11){
@@ -45,7 +45,15 @@ function pack(g){
       bits[k+3]=half(a.opening.array[4*i+2]);
       bits[k+11]=half(a.opening.array[4*i+3]*(a.opening.array[4*i+1]?1:-1))
     }
-    if(wake){
+    if(a.signSide&&a.before&&a.after){
+      // The line consists of pairs of coincident vertices. Keep its
+      // view-space tangent at full precision, even at long cast ranges.
+      const {before,after}=a,az=Math.max(.02,-before.getZ(i)),bz=Math.max(.02,-after.getZ(i));
+      data[j+3]=after.getX(i)/bz-before.getX(i)/az;
+      data[j+4]=after.getY(i)/bz-before.getY(i)/az;
+      bits[k+3]=half(a.signSide.getX(i))
+    }else if(wake){
+      if(a.slot)bits[k+3]=half(a.slot.getX(i));
       bits[k+8]=half(wake.getX(i));bits[k+9]=half(wake.getY(i));
       bits[k+10]=half(wake.getZ(i));bits[k+11]=half(wake.getW(i))
     }else if(a.sampleAt){bits[k+8]=half(a.sampleAt.getX(i));bits[k+9]=half(a.sampleAt.getY(i))}
@@ -65,6 +73,9 @@ function pack(g){
         bits[k+11]=pair(face.getZ(i),face.getW(i));
         if(a.region.getX(i)===0&&face.getW(i)>.5)bits[k+7]=half(128-Math.round(face.getW(i)*255))
       }
+    }else if(a.axis?.itemSize===2){
+      // Opal fixtures use the same position for all four corners.
+      bits[k+8]=half(a.axis.getX(i));bits[k+9]=half(a.axis.getY(i))
     }else if(a.axis){
       // Split high door codes from the local pivot for half precision.
       const axis=a.axis.getX(i),tag=Math.round(axis/100)*100;

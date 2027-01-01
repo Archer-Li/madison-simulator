@@ -9,6 +9,7 @@ import {cameraBytes,frameWGSL,sceneWGSL,backdrop} from './native-shader.js';
 import {vertexBuffers} from './native-mesh.js';
 import {createSurface,surfaceWGSL} from './native-surface.js';
 import {createSky,skyWGSL,createPost} from './native-sky.js';
+import {createOutlook} from './native-outlook.js';
 import {createSpray} from './native-spray.js';
 import {createWeather} from './webgpu-weather.js';
 import {clusterWGSL,maxEmitters} from './webgpu-clusters.js';
@@ -60,6 +61,7 @@ export async function pipelines(d,game,format){
     const variants=hot.map(async surfaceKind=>{
       specialized[surfaceKind]=await pipeline('Surface '+surfaceKind,main,'vertex','fragment','less-equal',true,undefined,{surfaceKind},count)
     });
+    variants.push(createOutlook(d,main,alpha,count).then(views=>Object.assign(specialized,views)));
     const [opaque,transparent,skyPass,spray,details,waterfront]=await Promise.all([
       pipeline('Campus',main,'vertex','fragment','less-equal',true,undefined,undefined,count),
       pipeline('Glass',main,'vertex','fragment','less-equal',false,alpha,undefined,count),

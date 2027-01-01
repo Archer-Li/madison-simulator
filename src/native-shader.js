@@ -232,7 +232,7 @@ fn sceneVertex(v:Vertex)->Vary{
   if(obj.fade.w>0.){m=m*mat4x4f(v.x,v.y,v.z,v.t);}
   if(surfaceKind<0&&kind==8.&&obj.fade.y>0.){return visitorVertex(v,m);}
   var tint=v.coat.rgb;
-  if(surfaceKind<0&&obj.fade.y>0.&&kind==14.){
+  if(surfaceKind<0&&obj.fade.y>0.&&(kind==14.||kind==62.)){
     m=m*poses[u32(obj.fade.y)-1u+u32(round(v.hinge.x))];
   }else if(surfaceKind<0&&obj.fade.y>0.){
     let index=u32(obj.fade.y)-1u;
@@ -244,6 +244,12 @@ fn sceneVertex(v:Vertex)->Vary{
     tint=vec3f(1.);
   }
   var p=deform(v.p,v.n.xyz,v.coat.w,v.uv,v.hinge.xyz);
+  var n=v.n.xyz;
+  if(kind==7.){
+    if(obj.ride.y>.5&&v.coat.w==10.){var hidden:Vary;hidden.pos=vec4f(2.,2.,2.,1.);return hidden;}
+    let rider=riderPoint(v.p,n,v.coat.w,v.hinge.x);
+    p=rider.p;n=rider.n;
+  }
   let coach=kind==9.&&obj.coach.y>0.;
   let axle=v.hinge.x+v.hinge.y;
   if(coach){p=coachPoint(p,axle,v.n.xyz,false);}
@@ -263,7 +269,6 @@ fn sceneVertex(v:Vertex)->Vary{
     let shift=frame.wind.xy*(.017+.039*sway)*flex;
     world+=vec3f(shift.x,.016*sin(phase*1.59)*flex*frame.wind.z,shift.y);
   }
-  var n=v.n.xyz;
   if(coach){n=coachPoint(v.p,axle,n,true);}
   else if(kind==9.){n=carPoint(v.p,axle,n,true);}
   if(kind!=4.&&kind!=5.){
@@ -277,6 +282,7 @@ fn sceneVertex(v:Vertex)->Vary{
     tint*=abs(v.tint.xyz);
   }
   var local=select(select(v.p,v.hinge.xyz,kind==15.),v.hinge.xyz+.5,kind==11.);
+  if(kind==7.){local=p;if(obj.ride.x==2.){local=vec3f(riderContact(world,n,tile),0.);}}
   if(kind==12.||kind==0.){local=vec3f(v.n.w/255.,v.hinge.w/32.,abs(v.hinge.w)/32.);}
   return Vary(project(world),world,n,v.uv,tint,v.coat.w,local);
 }

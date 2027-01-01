@@ -1,6 +1,6 @@
 // Match the authored Terrace stamp profile in both color and shadow passes.
 // Material-local tile numbers are not global palette indices.
-export const architectureWGSL=`
+export const enamelWGSL=`
 fn enamelMask(tile:f32,uv:vec2f)->f32 {
   if(tile>47.5){return paletteAt(i32(tile+.5),uv).a+.08;}
   if(tile<=29.5){return 1.;}
@@ -21,6 +21,8 @@ fn enamelMask(tile:f32,uv:vec2f)->f32 {
   let cut=(.016+.009*t)*pow(max(0.,4.*t*(1.-t)),.708);
   return step(0.,min(min(.499-radius,radius-.006),max(d-cut,max(lo-radius,radius-hi))));
 }
+`;
+export const architectureWGSL=`${enamelWGSL}
 fn cedarDeck(uv:vec2f)->vec3f {
   let row=floor(uv.y);
   let f=campusHash(vec2f(row,23.));

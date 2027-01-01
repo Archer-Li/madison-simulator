@@ -2,6 +2,8 @@
 // through a GL framebuffer. Each array layer filters independently and uses
 // the same orientation, alpha convention and layer index as the source.
 
+import {outlookKinds,outlookTable} from './native-outlook.js';
+
 export async function createSurface(device,game,pond={view:null}){
   const queue=device.queue;
   const kernel=device.createShaderModule({label:'Campus texture mip chain',code:`
@@ -98,7 +100,7 @@ export async function createSurface(device,game,pond={view:null}){
   function bind(image,room,grass,shoulders,windows){
     // All pages, including glass, share one set of light charts per visit.
     // The adjacent light patches are independent. Mips would bleed across seams.
-    const map=t=>t?.value?upload(t.value):neutral;
+    const map=t=>sheet(t?.value);
     const views=room?[map(room.specimens),upload(image,false,true),
       upload((room.glazing??room.sunlight).value,false,true),map(room.paintings??room.prints),
       map(room.probes),map(room.wool??room.bindings)]:
@@ -135,6 +137,40 @@ export async function createSurface(device,game,pond={view:null}){
     }
     return trafficGroups.get(key)
   }
+  const outlooks=new WeakMap();
+  function bindOutlook(m,kind,u){
+    // The lighting switch replaces and disposes both the sky and crown
+    // textures. Never reuse a group that still refers to the previous sky.
+    const sky=kind===80,tree=kind===82||kind===84;
+    const image=sheet(tree?(u.boughs??u.crowns).value:u.specimens?.value);
+    const survey=sheet((sky?u.bank:u.shadowSheet??u.planeShade)?.value);
+    const panorama=sky?sheet(u.panorama?.value):neutral;
+    let state=outlooks.get(m);
+    if(!state){
+      state={};outlooks.set(m,state);
+      // The exterior grass grid is idle inside. Its vertex slot carries
+      // the indoor fleet courses or measured tree registration instead.
+      const table=outlookTable(kind,u);
+      if(table){
+        const texture=device.createTexture({label:m.name,size:[16,2],format:'rgba32float',
+          usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING});
+        queue.writeTexture({texture},table,{bytesPerRow:256},[16,2]);
+        state.grid=texture.createView();
+        function dispose(){
+          m.removeEventListener('dispose',dispose);outlooks.delete(m);live.delete(dispose);texture.destroy()
+        }
+        m.addEventListener('dispose',dispose);live.add(dispose)
+      }
+    }
+    if(image!==state.image||survey!==state.survey||panorama!==state.panorama){
+      const entries=defaults.slice();
+      if(state.grid)entries[entries.findIndex(e=>e.binding===11)]={binding:11,resource:state.grid};
+      const maps=[image,survey,panorama,neutral,neutral,neutral];
+      maps.forEach((resource,i)=>entries.push({binding:i+5,resource}));
+      Object.assign(state,{image,survey,panorama,group:device.createBindGroup({layout,entries})})
+    }
+    return state.group
+  }
   function forMaterial(m){
     const u=m.uniforms;
     if(u?.ride)return traffic(u);
@@ -155,10 +191,13 @@ export async function createSurface(device,game,pond={view:null}){
     }
     // Local and visiting sailboats share one pigment atlas and cloth texture.
     if(u?.sailPrint?.value)return cache.get(u.sailPrint.value)??bind(u.sailPrint.value,null,u.swatch?.value);
+    if(u?.rig&&u?.curve&&u.swatch?.value)return cache.get(u.swatch.value)??bind(u.swatch.value);
     if(u?.notices?.value)return cache.get(u.notices.value)??bind(u.notices.value);
+    const view=outlookKinds.get(m.name);
+    if(view)return bindOutlook(m,view,u);
     const chart=(u?.baked??u?.illumination)?.value;
     if(chart&&u.chartScale)return cache.get(chart)??bind(chart,u);
-    const map=u?.groundMap??u?.tufts??u?.crowns??u?.trees??u?.woods??u?.wardrobe??u?.letterMask??u?.signs??u?.board??u?.plates??u?.map;
+    const map=u?.groundMap??u?.tufts??u?.crowns??u?.trees??u?.woods??u?.wardrobe??u?.swatch??u?.letterMask??u?.signs??u?.board??u?.plates??u?.map;
     const image=map?.value??m.map;
     if(!image?.image?.width||image.isRenderTargetTexture||image.isDataArrayTexture||
        (image.image.data&&image.image.data.byteLength!==4*image.image.width*image.image.height))return group;

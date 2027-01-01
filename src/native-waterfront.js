@@ -1,5 +1,6 @@
 import {frameWGSL,shadowWGSL} from './native-shader.js';
 import {illuminationWGSL} from './native-illumination.js';
+import {anglingWGSL,writeAngling} from './native-angling.js';
 import {vertexBuffers} from './native-mesh.js';
 
 // Separate the animated shore objects from the city's hot terrain and
@@ -14,17 +15,25 @@ export function waterfrontKind(m,a,o){
     if(m.uniforms.wash)return 45;
     return m.name==='Backlit sailcloth and telltales'?46:47
   }
+  if(a.signSide&&a.before&&a.after)return 48;
+  if(o.isLine&&m.isLineBasicMaterial)return 49;
+  if(m.uniforms?.rig&&m.uniforms?.curve)return 50;
+  if(m.uniforms?.motion&&m.uniforms?.onWater)return 51;
+  if(a.spray&&a.slot&&m.uniforms?.mark)return 52;
   return 0
 }
 
 export function waterfrontPass(p,info){
   if(info.kind===44)return p.seal;
+  if(info.kind===49)return p.line;
+  if(info.kind>=48)return info.transparent?p.filament:p.gear;
   return info.transparent?p.overlay:p.solid
 }
 
 // Reuse the per-model fields occupied by vehicle controls in the city.
 // The hull inverse also applies to its articulated rudder, board and boom.
 export function writeWaterfront(renderer,kind,u,data,k){
+  if(kind>=48)return writeAngling(renderer,kind,u,data,k);
   if(kind===45)u.wash.value.toArray(data,k+24);
   if(kind===46)u.sailNo.value.toArray(data,k+24);
   if(kind===47){
@@ -387,22 +396,25 @@ fn hull(i:Point,n:vec3f,v:vec3f,sun:f32)->vec4f{
 }
 `;
 
-export const waterfrontWGSL='diagnostic(off, derivative_uniformity);\n'+frameWGSL+shadowWGSL+illuminationWGSL+source;
+export const waterfrontWGSL='diagnostic(off, derivative_uniformity);\n'+frameWGSL+shadowWGSL+illuminationWGSL+source+anglingWGSL;
 export async function createWaterfront(device,layout,blend,sampleCount=1){
   const module=device.createShaderModule({label:'Waterfront',code:waterfrontWGSL});
   const info=await module.getCompilationInfo();
   const errors=info.messages.filter(m=>m.type==='error');
   if(errors.length)throw Error(errors.map(m=>'Waterfront '+m.lineNum+' '+m.message).join('\n'));
-  const make=(label,depthWriteEnabled,writeMask=15)=>device.createRenderPipelineAsync({
+  const make=(label,depthWriteEnabled,writeMask=15,tackle=false,topology='triangle-list')=>device.createRenderPipelineAsync({
     label,layout,multisample:{count:sampleCount},
-    vertex:{module,entryPoint:'waterfront',buffers:vertexBuffers},
+    primitive:{topology},
+    vertex:{module,entryPoint:tackle?'tackle':'waterfront',buffers:vertexBuffers},
     depthStencil:{format:'depth24plus',depthCompare:'less-equal',depthWriteEnabled},
-    fragment:{module,entryPoint:'waterside',targets:[{
+    fragment:{module,entryPoint:tackle?'catchSurface':'waterside',targets:[{
       format:'rgba16float',writeMask,blend:depthWriteEnabled?undefined:blend
     }]}
   });
-  const [solid,overlay,seal]=await Promise.all([
-    make('Sails and waterfowl',true),make('Lake wakes',false),make('Dinghy water seal',true,0)
+  const [solid,overlay,seal,gear,filament,line]=await Promise.all([
+    make('Sails and waterfowl',true),make('Lake wakes',false),make('Dinghy water seal',true,0),
+    make('Rod, reel and catch',true,15,true),make('Fishing line, net and splash',false,15,true),
+    make('Visiting angler line',false,15,true,'line-strip')
   ]);
-  return {solid,overlay,seal}
+  return {solid,overlay,seal,gear,filament,line}
 }

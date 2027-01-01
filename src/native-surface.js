@@ -1,3 +1,5 @@
+import {riderWGSL} from './native-rider.js';
+import {machineWGSL} from './native-machine.js';
 import {contactWGSL} from './native-contact.js';
 import {visitorWGSL} from './native-visitors.js';
 import {trafficWGSL} from './native-traffic.js';
@@ -8,6 +10,7 @@ import {terraceWGSL} from './terrace-field.js';
 import {vehicleWGSL} from './native-vehicles.js';
 import {swatches} from './outdoor-materials.js';
 import {architectureWGSL,streetWGSL} from './native-architecture.js';
+import {outlookKinds} from './native-outlook.js';
 import {indoorWGSL} from './native-indoor.js';
 import {BLEACHERS} from './landmark-bleachers.js';
 import {side as trailSide,pixels as trailPixels} from './trail.js';
@@ -39,8 +42,14 @@ export function rayReceiverMaterial(m){
 // alongside the per-draw transform, including the current streaming fade.
 export function classify(material,geometry,object){
   const u=material.uniforms||{},a=geometry.attributes;
+  // These have their own depth and blend state. The draw list still sorts
+  // reflection and lamp cards by material.transparent.
+  const outlook=object.name==='Opal light'?87:outlookKinds.get(material.name);
+  if(outlook)return {kind:outlook,extra:[u.late?.value||0,+!!u.panorama?.value,u.seconds?.value||0,0]};
   const waterfront=waterfrontKind(material,a,object);
   if(waterfront)return {kind:waterfront,waterfront:true,transparent:material.transparent};
+  if(u.moves)return {kind:62,transparent:material.transparent};
+  if(object.userData?.motoShadow)return {kind:63,transparent:true};
   if(u.bodies)return {kind:a.who?61:60,transparent:true};
   if(material.colorWrite===false||a.emitter||a.leafOrigin||a.rainSeed||
      object.name==='Rain streaks'||(!material.depthWrite&&material.side===1&&u.skyDome&&!a.tint))return {skip:true};
@@ -100,9 +109,11 @@ ${indoorWGSL}
 ${architectureWGSL}
 ${streetWGSL}
 ${vehicleWGSL}
+${riderWGSL}
 ${trafficWGSL}
 ${visitorWGSL}
 ${contactWGSL}
+${machineWGSL}
 ${terraceWGSL}
 override coverEdges:bool=false;
 fn deform(p:vec3f,n:vec3f,tile:f32,uv:vec2f,hinge:vec3f)->vec3f {
@@ -115,20 +126,6 @@ fn deform(p:vec3f,n:vec3f,tile:f32,uv:vec2f,hinge:vec3f)->vec3f {
     let delta=frame.eyeTime.xz-p.xz;
     let right=vec2f(delta.y,-delta.x)/max(.001,length(delta));
     point+=vec3f(right.x,0.,right.y)*n.x*(2.*uv.x-1.);
-  }else if(k==7){
-    if(abs(hinge.x)>.5){
-      let axis=vec2f(.24*hinge.x,-.802);
-      let arm=p.xz-axis;
-      let a=-.191*hinge.x*obj.extra.z;
-      let result=axis+arm*cos(a)+vec2f(arm.y,-arm.x)*sin(a);
-      point=vec3f(result.x,p.y,result.y);
-    }
-    if(tile==10.){point.x-=obj.extra.x*.264*smoothstep(-.556,-.065,p.z);}
-    if(tile==12.||tile==13.){
-      let hub=vec2f(-.753,-.98);
-      let spoke=p.yz-hub;
-      point=vec3f(p.x,hub+spoke*cos(obj.extra.y)+vec2f(spoke.y,-spoke.x)*sin(obj.extra.y));
-    }
   }else if(k==0||k==12){
     if(tile==21.){
       point.z+=.063*uv.x*sin(t*3.82-10.7*uv.x+1.83*uv.y+p.x*.11);
@@ -703,6 +700,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   let point=i.world;
   let delta=select(frame.eyeTime.xyz-point,-point,frame.counts.w==2.);
   let dist=max(.0001,length(delta));
+  if(k==63){return bikeContact(i);}
   if(k==60||k==61){return visitorContact(i,k==61);}
   if(k==30){
     // fieldWire uses a transparent ribbon for iron bars, nets and chain link.
@@ -728,6 +726,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   let view=delta/dist;
   var n=normalize(i.normal);
   if(dot(n,view)<0.){n=-n;}
+  if(k==62){return machineFinish(i,id,n,view);}
   let sunDir=frame.dir.xyz;
   let cloud=frame.climate.x;
   let rain=frame.weather.x;
