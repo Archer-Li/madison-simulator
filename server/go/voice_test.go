@@ -379,15 +379,12 @@ func TestVehicleRadioRange(t *testing.T) {
 }
 
 func TestParkedHotdogPA(t *testing.T) {
-	w := newWorld()
+	w := &world{players: make(map[*player]struct{})}
 	owner := w.join(10)
 	nearTruck := w.join(10)
 	farTruck := w.join(10)
 	nearOwner := w.join(10)
 	thief := w.join(10)
-	for _, p := range []*player{owner, nearTruck, farTruck, nearOwner, thief} {
-		w.handleVoiceOpt(p, []byte(`{"voice":true}`))
-	}
 	drain := func(ps ...*player) {
 		for _, p := range ps {
 			for len(p.voice) > 0 {
@@ -414,6 +411,9 @@ func TestParkedHotdogPA(t *testing.T) {
 	w.move(farTruck, []int{1, 9490, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})   // 60 m from parked truck
 	w.move(nearOwner, []int{1, 23690, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}) // 2 m from owner, 202 m from truck
 	w.move(thief, []int{1, 3520, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})      // 0.3 m from parked truck
+	for _, p := range []*player{owner, nearTruck, farTruck, nearOwner, thief} {
+		w.handleVoiceOpt(p, []byte(`{"voice":true}`))
+	}
 
 	// 1. Parked Hot Dog PA (codec 3) reaches listeners within 50 m of truck, NOT 60 m or beside walking owner.
 	parkedPkt := makeVoicePacket(1, 320, 255)
