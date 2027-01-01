@@ -3,7 +3,8 @@
 export function writeVisitor(renderer,data,k,m){
   const u=m.uniforms;
   const slot=renderer.bones;
-  if(slot+3>renderer.skin.length/16)return false;
+  const records=u.cockpit?4:3;
+  if(slot+records>renderer.skin.length/16)return false;
   const skin=renderer.skin,offset=slot*16;
   const dye=u.coat.value.elements;
   skin.fill(0,offset,offset+48);
@@ -16,6 +17,9 @@ export function writeVisitor(renderer,data,k,m){
   skin[offset+38]=u.seatedScale.value;skin[offset+39]=u.seatHeight.value;
   u.cup.value.toArray(skin,offset+40);
   u.gear.value.toArray(skin,offset+44);
+  u.cuff?.value.toArray(skin,offset+46);
+  u.cockpit?.value.toArray(skin,offset+48);
+  data[k+27]=+!!u.cockpit;
   data[k+24]=slot;data[k+25]=+!!u.jacket;data[k+26]=+!!m.defines?.LEGACY_VISITOR;
   u.focus.value.toArray(data,k+32);
   u.eye.value.toArray(data,k+36);data[k+39]=u.hipY.value;
@@ -23,7 +27,7 @@ export function writeVisitor(renderer,data,k,m){
   data[k+42]=u.alpha.value;data[k+43]=+!!m.defines?.INDOOR_VISITOR;
   data[k+44]=u.coatY.value;data[k+45]=u.apron.value;
   data[k+46]=u.motion.value.y;data[k+47]=u.motion.value.z;
-  renderer.bones+=3;
+  renderer.bones+=records;
   return true
 }
 
@@ -49,7 +53,7 @@ fn visitorVertex(v:Vertex,model:mat4x4f)->Vary{
   var p=v.p;
   var n=v.n.xyz;
   var piece=v.coat.w;
-  var tint=vec3f(1.);
+  var tint=vec3f(1.,1.,0.);
   var st=v.uv;
   if(joint==13u||joint==14u){
     let grip=select(fitting[1].y,fitting[1].x,joint==13u);
@@ -76,7 +80,15 @@ fn visitorVertex(v:Vertex,model:mat4x4f)->Vary{
     }
   }else if(piece<.5){
     st=vec2f(st.x,(1.+2.*st.y)/3.);
-    let dye=select(mimic.x,1.-smoothstep(.24,.41,abs(p.x)),obj.extra.z>.5);
+    var dye=mimic.x;
+    tint.z=saturate(mimic.w*2.65625);
+    if(obj.extra.z>.5){
+      let hem=select(fitting[3].w,fitting[3].z,p.x<0.);
+      let arm=smoothstep(.273,.342,abs(p.x))*(1.-smoothstep(hem-.012,hem+.012,p.y));
+      let neck=smoothstep(eye.y-.246,eye.y-.19,p.y)*(1.-smoothstep(.092,.117,abs(p.x)));
+      tint.z=max(max(arm,neck),select(0.,1.,joint==13u||joint==14u));
+      dye=1.-tint.z;
+    }
     tint.x=dye*smoothstep(-.08,.022,p.y-obj.bend.x);
     let strap=fitting[3].y;
     if(strap>0.&&joint==1u){
@@ -94,6 +106,7 @@ fn visitorVertex(v:Vertex,model:mat4x4f)->Vary{
       let blink=mix(restLid,1.,expression.x)*detail;
       let cornea=select(mimic.z>.99&&mimic.w>.99,v.uv.y<.36&&length(delta)<.022,obj.extra.z>.5);
       if(cornea){
+        tint.z=1.;
         let angle=(focus.xy*vec2f(.737,.827)+vec2f(-iris*(.012+.012*expression.y),.023))*detail;
         let axis=normalize(vec3f(-angle.y,angle.x,.00001));
         p=center+visitorTurn(delta,axis,length(angle));
@@ -136,6 +149,12 @@ fn visitorVertex(v:Vertex,model:mat4x4f)->Vary{
   }
   let world=(model*posed).xyz;
   let normal=normalize((model*rig*vec4f(n,0.)).xyz);
+  if(obj.extra.w>.5){
+    // The cockpit camera positions sleeves relative to the eye. Keep that
+    // projection and reconstruct world space for surface light and shade.
+    let camera=poses[u32(obj.extra.x)+3u];
+    return Vary(project(world),(camera*vec4f(world,1.)).xyz,(camera*vec4f(normal,0.)).xyz,st,tint,piece,v.p);
+  }
   return Vary(project(world),world,normal,st,tint,piece,v.p);
 }
 fn visitorColor(i:Vary)->vec3f{
@@ -178,5 +197,51 @@ fn visitorColor(i:Vary)->vec3f{
     if(body&&along>wrist){color=mix(color,vec3f(.036),arm);}
   }
   return color*(.755+.245*smoothstep(-.012,.057,p.y));
+}
+fn visitorSurface(i:Vary,n:vec3f,range:f32)->vec4f{
+  let detail=1.-smoothstep(1.73,10.813,range);
+  if(detail<=0.||i.tile<-.5){return vec4f(n,.81);}
+  let info=textureSample(roomLight,clamped,i.uv).rgb;
+  let a=cross(dpdy(i.world),n);
+  let b=cross(n,dpdx(i.world));
+  let s=dpdx(i.uv);
+  let t=dpdy(i.uv);
+  let tangent=a*s.x+b*t.x;
+  let bitangent=a*s.y+b*t.y;
+  let unit=sign(dot(a,dpdx(i.world)))*inverseSqrt(max(1e-14,max(dot(tangent,tangent),dot(bitangent,bitangent))));
+  let strength=mix(.241,.839,detail)*select(1.,.09,i.tile>1.5)*select(1.,1.-i.tint.z,i.tile>.5);
+  let tilt=strength*(2.*info.xy-1.);
+  return vec4f(normalize(n+unit*(tilt.x*tangent+tilt.y*bitangent)),max(.316,info.b));
+}
+fn portrait(i:Vary,base:vec3f,n:vec3f,v:vec3f,rough:f32)->vec3f{
+  let key=normalize(vec3f(.47,.83,.32));
+  let fill=normalize(vec3f(-.22,.31,-1.));
+  let diffuse=saturate(dot(n,key));
+  let reflected=saturate(dot(n,fill));
+  let under=.724+.276*smoothstep(-.817,.361,n.y);
+  let light=vec3f(.687,.601,.527)*under+vec3f(.427,.344,.266)*diffuse+vec3f(.273,.311,.357)*reflected;
+  let highlight=pow(saturate(dot(n,normalize(v+fill))),mix(61.,17.,rough));
+  let sheen=pow(saturate(dot(n,normalize(v+key))),36.);
+  let face=select(0.,1.,i.tile>.5&&i.tile<1.5);
+  let iris=face*i.tint.z;
+  let cheek=face*(1.-iris)*smoothstep(obj.shape.z-.108,obj.shape.z-.042,i.local.z);
+  let pigment=smoothstep(.024,.124,base.r-base.b)*smoothstep(-.014,.032,base.g-base.b);
+  let exposed=select(0.,i.tint.z,abs(i.tile)<.5);
+  let skin=max(cheek,exposed)*pigment*smoothstep(.124,.291,base.r);
+  let hair=max(step(1.5,i.tile),face*smoothstep(obj.shape.y+.047,obj.shape.y+.084,i.local.y));
+  let rim=pow(1.-saturate(dot(n,v)),3.);
+  let gloss=mix(.062+.064*face,.154,skin);
+  var color=base*(light+vec3f(.064,.036,.018)*skin);
+  color+=gloss*(.34*highlight+.16*sheen)+vec3f(.066,.043,.03)*rim*hair;
+  if(iris>0.){
+    let ray=reflect(-v,n);
+    let window=saturate(dot(ray,normalize(vec3f(-.28,.317,.793))));
+    let sky=smoothstep(.016,.94,ray.y);
+    let wet=iris*(1.-obj.coach.x);
+    let shade=smoothstep(-.004,.006,i.local.y-obj.shape.y+obj.ride.y*.012);
+    color*=1.-.213*wet*shade;
+    color+=wet*(vec3f(.43,.394,.326)*pow(window,38.)+.219*highlight+vec3f(.077,.096,.108)*sky);
+  }
+  return color*color;
 }
 `;

@@ -702,7 +702,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   let k=select(i32(obj.params.x),surfaceKind,surfaceKind>=0);
   let id=i32(floor(i.tile+.5));
   let point=i.world;
-  let delta=select(frame.eyeTime.xyz-point,-point,frame.counts.w==2.);
+  let delta=select(frame.eyeTime.xyz-point,-point,frame.counts.w==2.&&!(k==8&&obj.extra.w>.5));
   let dist=max(.0001,length(delta));
   if(k==65){return wispFinish(i);}
   if(k==63){return bikeContact(i);}
@@ -913,13 +913,9 @@ fn surface(i:Vary,front:bool)->vec4f {
     return vec4f(riderFinish(i,id,color,n,view),opacity);
   }else if(k==8){
     color=visitorColor(i);
-    if(obj.coach.w>.5){
-      let warm=saturate(dot(n,normalize(vec3f(.47,.83,.32))));
-      let bounce=saturate(dot(n,normalize(vec3f(-.22,.31,-1.))));
-      let portrait=color*(vec3f(.713,.621,.529)*(.917+.141*n.y)+vec3f(.433,.344,.284)*warm+
-        vec3f(.258,.283,.315)*bounce);
-      return vec4f(portrait*portrait,1.);
-    }
+    let relief=visitorSurface(i,n,dist);
+    n=relief.xyz;rough=relief.w;
+    if(obj.coach.w>.5){return vec4f(portrait(i,color,n,view,rough),1.);}
   }else if(k==13||(k==10&&id>0)){
     let texel=textureSample(detailSheet,clamped,uv);
     if(texel.a<.4&&(k!=8||id==2)){discard;return vec4f(0.);}
@@ -1277,6 +1273,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   }
   var sh=1.;
   if(frame.sun.w>0.){sh=visibility(point+select(vec3f(0.),.027*n,id== -30),n);}
+  if(k==8&&obj.extra.w>.5){sh=sliceShadow(0u,point,n);}
   if(map>=0&&dist<74.){
     let rel=microNormal(i,n,uv,map,.71*(1.-smoothstep(13.,74.,dist)));
     n=rel.xyz;rough=mix(rough,rel.w,.59);

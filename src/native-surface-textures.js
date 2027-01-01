@@ -174,6 +174,10 @@ export async function createSurface(device,game,pond={view:null}){
   function forMaterial(m){
     const u=m.uniforms;
     if(u?.ride)return traffic(u);
+    if(u?.wardrobe&&u.detailMap?.value?.image?.width){
+      const image=u.wardrobe.value;
+      return cache.get(image)??bind(image,null,u.detailMap.value)
+    }
     if(u?.pantry){
       const image=u.pantry.value;
       return cache.get(image)??bind(image,null,u.swatch.value)
@@ -201,7 +205,7 @@ export async function createSurface(device,game,pond={view:null}){
     if(view)return bindOutlook(m,view,u);
     const chart=(u?.baked??u?.illumination)?.value;
     if(chart&&u.chartScale)return cache.get(chart)??bind(chart,u);
-    const map=u?.groundMap??u?.tufts??u?.crowns??u?.trees??u?.woods??u?.wardrobe??u?.swatch??u?.letterMask??u?.signs??u?.board??u?.plates??u?.map;
+    const map=u?.groundMap??u?.tufts??u?.crowns??u?.trees??u?.woods??u?.wardrobe??(u?.rider?u.swatch:null)??u?.letterMask??u?.signs??u?.board??u?.plates??u?.map;
     const image=map?.value??m.map;
     if(!image?.image?.width||image.isRenderTargetTexture||image.isDataArrayTexture||
        (image.image.data&&image.image.data.byteLength!==4*image.image.width*image.image.height))return group;
