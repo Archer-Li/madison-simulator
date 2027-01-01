@@ -1,6 +1,8 @@
 # Desktop WebGL 2 and WebGPU comparison
 
-[Latest main vs staging](main-comparison.md) compares the default renderers after merging the Rust worker changes. [All 80 measurements](main-comparison.csv)
+[Material fixes and the latest 4K comparison](material-review.md) · [20 measured windows](material-recheck.csv)
+
+[Earlier main vs staging](main-comparison.md) compares the default renderers after merging the Rust worker changes. [All 80 measurements](main-comparison.csv)
 
 [Earlier same-build results and visual checks](campus-quality.md) include night, shop interiors, rain, snow and the garden pond.
 
