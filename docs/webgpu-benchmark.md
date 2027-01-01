@@ -1,6 +1,6 @@
 # Desktop WebGL 2 and WebGPU comparison
 
-[Material fixes and the latest 4K comparison](material-review.md) · [20 measured windows](material-recheck.csv)
+[Ray tracing on and off at 4K](webgpu-rays.md) · [Previous material tests](material-review.md) · [20 measured windows](material-recheck.csv)
 
 [Earlier main vs staging](main-comparison.md) compares the default renderers after merging the Rust worker changes. [All 80 measurements](main-comparison.csv)
 
