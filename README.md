@@ -170,11 +170,15 @@ The [Wisconsin Union’s Backyard Games](https://union.wisc.edu/events-and-activ
 
 ## Play badminton at the Nick
 
-[Start a match](https://odysa.github.io/madverse/?start=nick&mode=walk&badminton=1) or walk to the Dayton Street doors of the Nicholas Recreation Center and press **Enter**. Hold **J**, **K** or **L** for a high, soft or hard shot and let go as the two rings meet. Use the arrow keys or **WASD** to aim. Your player runs to the shuttle unless you choose **You run**. On a phone, use the stick and three round buttons, or swipe the court.
+[Start a match](https://odysa.github.io/madverse/?start=nick&mode=walk&badminton=1) or walk to the Dayton Street doors of the Nicholas Recreation Center and press **L**. Hold **J**, **K** or **L** for a high, soft or hard shot and let go as the two rings meet. Use the arrow keys or **WASD** to aim. Your player runs to the shuttle unless you choose **You run**. On a phone, use the stick and three round buttons, or swipe the court.
 
 Play the computer at three levels, practice against a feeder or share a keyboard or tablet with a friend. A game goes to 11, 15 or 21 under the [Laws of Badminton](https://extranet.bwf.sport/docs/document-system/81/1466/1470/Section%204.1%20-%20Laws%20of%20Badminton%20-%2004%20January%202027%20V6.0.pdf) in force from January 2027. **Esc** pauses. You can leave and finish the match later in this visit.
 
-RecWell put open badminton on [Courts 7 and 8](https://recwell.wisc.edu/2022/10/19/temp-nick-closures/) for a week in October 2022. The game opens a court in that hall on Level 3. The rest of the building stays closed. The hall follows the [floor maps](https://recwell.wisc.edu/wp-content/uploads/sites/659/2021/06/Nick-Floor-Maps.pdf) and [published photos](https://onwisconsin.uwalumni.com/welcome-to-the-nick/), without the names and team marks on its walls. The ceiling height, the lamps and three badminton courts across each basketball court are estimates. The shuttle follows [measured flights](https://orbi.uliege.be/bitstream/2268/182286/1/1367-2630_17_6_063001.pdf) to about half a meter. Player speed, reach and the three computer levels are tuned for the game.
+RecWell put open badminton on [Courts 7 and 8](https://recwell.wisc.edu/2022/10/19/temp-nick-closures/) for a week in October 2022. The game opens a court in that hall on Level 3. The hall follows the [floor maps](https://recwell.wisc.edu/wp-content/uploads/sites/659/2021/06/Nick-Floor-Maps.pdf) and [published photos](https://onwisconsin.uwalumni.com/welcome-to-the-nick/), without the names and team marks on its walls. The ceiling height, the lamps and three badminton courts across each basketball court are estimates. The shuttle follows [measured flights](https://orbi.uliege.be/bitstream/2268/182286/1/1367-2630_17_6_063001.pdf) to about half a meter. Player speed, reach and the three computer levels are tuned for the game.
+
+## Visit the Nick
+
+[Walk in](https://odysa.github.io/madverse/?inside=nick) or press **Enter** at the Dayton Street doors. All five levels of the Nicholas Recreation Center are open by stair and elevator, from the 50 m pool up to the running track. Press **X** beside an empty bench to sit down. The [rooms, measurements and sources](docs/nick-visit.md) say what follows the plans and what is an estimate.
 
 ## Take a seat on the Terrace
 
@@ -502,6 +506,7 @@ node tests/college-access.mjs
 node tests/college-contacts.mjs
 node tests/college-visit.mjs
 node tests/college-upper.mjs
+node tests/nick-inside.mjs
 node tests/indoor.mjs
 node tests/indoor-chair.mjs
 node tests/indoor-stairs.mjs

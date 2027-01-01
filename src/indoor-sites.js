@@ -7,6 +7,7 @@ import {inside as unionPoint,pose as unionPose} from './rathskeller-plan.js';
 import {pose as collegePose} from './college-plan.js';
 import {pose as bookstorePose} from './bookstore-plan.js';
 import {upper as quietFloor} from './college-upper-plan.js';
+import {arrivals as nickStarts,court7,floor as nickFloor} from './nick-site.js';
 import {arrivals as bakkeArrivals,door as bakkeDoor,floor as bakkeFloor} from './bakke-place.js';
 function unionArea(x,z){
   const [u,v]=unionPoint(x,z);
@@ -73,6 +74,12 @@ export const INDOORS=[
     tables:[[0,1,6,10]],
     attendants:[13,7],
     bounds:[155,240,183,263]},
+  // The sidewalk outside is .7 m lower than Level 1, like the doors inside.
+  // Both pairs of doors on Dayton Street lead into the one lobby.
+  {id:6,slug:'nick',name:'Nicholas Recreation Center',floor:nickFloor,sound:'hall',useSpawn:true,
+    entries:[door('The Nick',83.2,684,180,7),door('The Nick',96.6,686.6,176,7)],
+    arrivals:nickStarts,play:{id:'badminton',...court7},
+    bounds:[75,684,205,748]},
   {id:7,slug:'bakke',name:'Bakke Recreation & Wellbeing Center',floor:bakkeFloor,sound:'hall',useSpawn:true,
     entries:[door('the Bakke',bakkeDoor.x,bakkeDoor.z,bakkeDoor.yaw,bakkeDoor.pitch)],
     arrivals:bakkeArrivals,

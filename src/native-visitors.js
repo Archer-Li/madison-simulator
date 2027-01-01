@@ -79,7 +79,7 @@ fn visitorVertex(v:Vertex,model:mat4x4f)->Vary{
   if(piece<-.5){
     tint=mimic.rgb;
     // No scarf in the gym.
-    if(sport.x+sport.w>0.&&piece>-1.5&&p.y<1.53){var hidden:Vary;hidden.pos=vec4f(2.,2.,2.,1.);return hidden;}
+    if(dot(sport,vec4f(1.))>0.&&piece>-1.5&&p.y<1.53){var hidden:Vary;hidden.pos=vec4f(2.,2.,2.,1.);return hidden;}
     if(obj.bend.y>1.5){
       if(piece< -4.5){var hidden:Vary;hidden.pos=vec4f(2.,2.,2.,1.);return hidden;}
       p=vec3f(.846*p.x,p.y-.006,.848*p.z-.006);
@@ -98,7 +98,7 @@ fn visitorVertex(v:Vertex,model:mat4x4f)->Vary{
       dye=1.-tint.z;
     }
     tint.x=dye*smoothstep(-.08,.022,p.y-obj.bend.x);
-    if(sport.x+sport.w>0.&&abs(p.x)<.3){
+    if(dot(sport,vec4f(1.))>0.&&abs(p.x)<.3){
       piece=.25*(1.-dye)*(1.-tint.z);
       let leg=poses[u32(obj.extra.x)+1u];
       if(p.y<sport.w&&p.y>.06){
@@ -195,7 +195,7 @@ fn visitorColor(i:Vary)->vec3f{
     let dye=poses[u32(obj.extra.x)];
     color=mix(color,(dye*vec4f(color,0.)).xyz,i.tint.x)*i.tint.y;
     let sport=dye[3];
-    if(sport.x+sport.w>0.){
+    if(dot(sport,vec4f(1.))>0.){
       let calf=vec3f(dye[0].w,dye[1].w,dye[2].w);
       let ankle=poses[u32(obj.extra.x)+1u][1];
       var cloth=sport.rgb*clamp(.62+3.8*dot(albedo.rgb,vec3f(.3,.55,.15)),.62,1.45);

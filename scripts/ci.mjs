@@ -43,7 +43,7 @@ const suites={
   native:{node:'building-morph district-buffers level-stream native-contact-mask native-field-wire native-garden native-lawn native-machine native-recovery native-shadow native-shore-packets native-snack-pose native-timing native-traffic native-vegetation-fade native-streaming-fade renderer-option shadow-proxy window-programs',
     browser:'webgpu-precipitation native-windows native-climate native-lens native-needles native-ray-kernel native-ray-receivers native-trail native-livery renderer-parity'},
   optics:{browser:'optics native-lens renderer-parity'},
-  indoors:{node:'dining-doors indoor indoor-stairs college-upper college-stairs college-hours running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit native-snack-pose bookstore venue-people venue-gear venue-kit bakke',browser:'indoor-layout renderer-parity'},
+  indoors:{node:'dining-doors indoor indoor-stairs college-upper college-stairs college-hours running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit native-snack-pose bookstore venue-people venue-gear venue-kit bakke nick-inside',browser:'indoor-layout renderer-parity'},
   foliage:{node:'tree-view tree-swap street-canopy leaf-fall near-groundcover native-garden native-vegetation-fade native-streaming-fade',browser:'leaf-lighting lod-fade ray-shaders native-needles renderer-parity'},
   visitors:{node:'motorcycle motorcycle-garage motorcycle-sport motorcycle-tourer motorcycle-vfour motorcycle-racer motorcycle-cruiser motorcycle-cockpit motorcycle-mirrors human-gait night-crowd visitor-arrival visitor-wardrobe visitor-cast visitor-attention visitor-accessories visitor-reflections visitor-lens world-avatars characters native-machine',
     browser:'visitor-grip motorcycle-livery'}
@@ -150,7 +150,7 @@ const rules=[
   [/^src\/(sailing|regatta|fishing|water-|waterfront|paddle-|mendota-|ripples|shallows|creek|audio\.)/, 'lake travel layout'],
   [/^src\/indoor-visitors\.js$/, 'indoors layout rooms'],
   [/^(src|scripts)\/venue-[^/]+\.m?js$/, 'indoors'],
-  [/^src\/(indoor|college-|redgym|bakke-|rathskeller|bookstore|snack|servings|counters|directory-)/, 'indoors layout'],
+  [/^src\/(indoor|college-|redgym|bakke-|nick-|rathskeller|bookstore|snack|servings|counters|directory-)/, 'indoors layout'],
   [/^src\/life-(enamel|traffic-surface)\.js$/, 'roads shaders'],
   [/^src\/bus-board\./, 'roads layout'],
   [/^(src\/bus-|scripts\/(bus-(lines|plan)\.mjs|bus\/))/, 'roads'],
