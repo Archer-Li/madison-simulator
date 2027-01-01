@@ -1530,10 +1530,14 @@ async function save(){
   if(view!=='photo'||save.busy)return;
   save.busy=true;
   try{
-    const waits=[];
-    if(game.rays.enabled)waits.push(game.rays.ready(),game.native?.optics.rays.prepare());
-    if(game.ensureFullDetails)waits.push(game.ensureFullDetails());
-    if(waits.length)await Promise.all(waits);
+    if(game.rays.enabled)await Promise.all([game.rays.ready(),game.native?.optics.rays.prepare()]);
+    if(game.ensureFullDetails){
+      const fullReady=await game.ensureFullDetails();
+      if(!fullReady){
+        toast('Full-resolution textures are still loading. Try saving again.',2800,'Camera');
+        return
+      }
+    }
     if(view!=='photo')return;
     const line=game.fishing.line;
     const subject=game.fishing.photoCatch&&line.phase==='landed'?
