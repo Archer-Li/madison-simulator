@@ -1,5 +1,7 @@
 # Desktop WebGL 2 and WebGPU comparison
 
+> Historical results from before the WebGPU coverage and temporal pass migration. Use the [matched desktop comparison](desktop-parity.md) for the current High preset tests.
+
 [Ray tracing on and off at 4K](webgpu-rays.md) · [Previous material tests](material-review.md) · [20 measured windows](material-recheck.csv)
 
 [Earlier main vs staging](main-comparison.md) compares the default renderers after merging the Rust worker changes. [All 80 measurements](main-comparison.csv)

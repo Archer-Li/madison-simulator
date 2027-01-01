@@ -1,5 +1,7 @@
 # Main vs staging on desktop Chrome
 
+> Historical results from before the WebGPU coverage and temporal pass migration. Use the [matched desktop comparison](desktop-parity.md) for the current High preset tests.
+
 [main dfda8a2](https://github.com/odysa/madverse/commit/dfda8a278552b26d369bc18bf8d6f609ba171208) runs WebGL 2. [candong/staging 99f6c6f](https://github.com/odysa/madverse/commit/99f6c6f82d21a211bdef9d29e78576c7fc08633b) runs native WebGPU. The merge includes both parent histories. [Raw measurements](main-comparison.csv) · [Previous same-build backend test](campus-quality.md)
 
 | Target | Main FPS | Staging FPS | FPS change | P95 ms, main / staging |

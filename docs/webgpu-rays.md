@@ -1,5 +1,7 @@
 # Local ray tracing on both rendering backends
 
+> Historical results from before the WebGPU coverage and temporal pass migration. Use the [matched desktop comparison](desktop-parity.md) for the current High preset tests.
+
 [main dfda8a2](https://github.com/odysa/madverse/commit/dfda8a278552b26d369bc18bf8d6f609ba171208) and [staging 78e55fd](https://github.com/odysa/madverse/commit/78e55fda8ed64a252fcbb1f7502c9057a9aea0cf) · [40 measurements](desktop-rays.csv)
 
 ## What changed
