@@ -161,7 +161,6 @@ export class Runtime{
     this.spray=createSpray(this.scene,light);
     plantMaterials(light);
     this.rays=new RayWorld(this);
-    if(this.native)this.rays.failed=true;
     this.optics=this.native?.optics??new Optics(this.renderer,light.sun,this.software,this.compact,light);
     this.optics.game=this;
     await breathe();
@@ -506,10 +505,8 @@ export class Runtime{
     if(this.friends?.room)this.friends.frame(camera,dt,this.time,q,photo);
     perf?.endCpu('sim');
     perf?.beginCpu('raybvh');
-    if(!this.native){
-      this.rays.update(photo);
-      this.optics.rayBudget.update(camera,dt,this.rays.active,this.settings.quality==='auto',this.software)
-    }
+    this.rays.update(photo);
+    this.optics.rayBudget.update(camera,dt,this.rays.active,this.settings.quality==='auto',this.software);
     perf?.endCpu('raybvh');
     // Center the sun map on the ground below, where its shadows land.
     const shaded=flying?this.shadowEye.set(x,drone.ground(x,z),z):

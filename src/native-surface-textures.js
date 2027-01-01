@@ -155,5 +155,5 @@ export async function createSurface(device,game,pond={view:null}){
     updates.get(image)?.();
     return sheet(image)
   }
-  return {layout,group,forMaterial,texture,pond,destroy(){pond.destroy?.();lawn.destroy();for(const dispose of live)dispose()}}
+  return {layout,group,forMaterial,texture,pond,palette:inputs[0],repeat,destroy(){pond.destroy?.();lawn.destroy();for(const dispose of live)dispose()}}
 }

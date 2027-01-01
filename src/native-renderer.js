@@ -1,3 +1,5 @@
+import {NativeRays} from './native-rays.js';
+import {RayBudget} from './ray-budget.js';
 import {packLawn} from './native-lawn.js';
 import {Frustum,Matrix4,Vector3} from 'three';
 import {gpuTiming} from './native-timing.js';
@@ -42,7 +44,7 @@ class NativeRenderer{
     this.poses=d.createBuffer({size:this.skin.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
     this.cameras=uniform(d,this.cameraData.byteLength);
     this.format=navigator.gpu.getPreferredCanvasFormat();
-    this.optics={primaryScale:1,wide:true,temporal:{reset},rays:{reset},reflections:{},
+    this.optics={primaryScale:1,wide:true,temporal:{reset},rays:new NativeRays(this),rayBudget:new RayBudget(),reflections:{},
       clusters:new ClusterLight(),u:{exposure:{value:1}}};
     this.info={render:{calls:0,triangles:0,frame:0},reset:()=>{
       this.info.render.calls=this.info.render.triangles=0;this.info.render.frame++
@@ -103,6 +105,7 @@ class NativeRenderer{
   begin(){
     updateEnvironment(this.game);
     const {device:d,domElement:{width:w,height:h},game:g,p}=this;
+    this.optics.rays.begin();
     this.timer?.begin(this.frames);
     this.encoder=d.createCommandEncoder({label:'Campus frame'});
     this.matrices.clear();this.shadowPasses=0;
@@ -157,7 +160,7 @@ class NativeRenderer{
     ]});
     return this.pages[id]={group,buffer,data:new Float32Array(capacity*64)}
   }
-  draw(pass,list,scene,cam,view,shadow){
+  draw(pass,list,scene,cam,view,shadow,receiver=null){
     const {p,cache}=this;
     let pipeline,last;
     for(const item of list){
@@ -180,7 +183,7 @@ class NativeRenderer{
       if(info.skip&&!shadow)continue;
       const cut=shadow&&info.kind!==0;
       const mesh=cache.mesh(g,shadow,cut);
-      const next=shadow?(cut?(mesh.vertex?p.leaves:p.cutLean):mesh.vertex?p.shadow:p.lean):info.transparent?p.transparent:a.jointIds?p.opaque:p.specialized[info.kind]??p.opaque;
+      const next=receiver??(shadow?(cut?(mesh.vertex?p.leaves:p.cutLean):mesh.vertex?p.shadow:p.lean):info.transparent?p.transparent:a.jointIds?p.opaque:p.specialized[info.kind]??p.opaque);
       if(next!==pipeline){
         pipeline=next;pass.setPipeline(next);last=null;
         if(!shadow)pass.setBindGroup(2,this.receiver)
@@ -264,9 +267,11 @@ class NativeRenderer{
     }
     const color={view:this.hdr,loadOp:overlay?'load':'clear',clearValue:[.18,.22,.27,1],storeOp:'store'};
     const fx=outside&&particleState(g),wet=fx&&(fx.rain?.visible||fx.points.visible);
+    const rays=this.optics.rays;
+    const trace=rays.active&&(outside||(overlay&&scene===g.kayak?.scene));
     const pass=encoder.beginRenderPass({label:overlay?'Cockpit':'Campus',colorAttachments:[color],
       timestampWrites:this.timer?.pass(overlay?'cockpit':'scene'),
-      depthStencilAttachment:{view:this.z,depthLoadOp:'clear',depthClearValue:1,depthStoreOp:wet?'store':'discard'}});
+      depthStencilAttachment:{view:this.z,depthLoadOp:'clear',depthClearValue:1,depthStoreOp:wet||trace?'store':'discard'}});
     this.draw(pass,opaque.sort(byDistance),scene,cam,view,false);
     if(outside){
       p.lake.draw(pass,this,g,view);
@@ -276,6 +281,7 @@ class NativeRenderer{
     this.draw(pass,alpha.sort(backToFront),scene,cam,view,false);
     if(outside)p.spray.draw(pass,g);
     pass.end();
+    if(trace)rays.render(view,scene,cam,opaque,alpha,overlay);
     if(!overlay)this.particleInstances=0;
     if(wet){
       color.loadOp='load';

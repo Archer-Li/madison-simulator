@@ -7,7 +7,8 @@ import {skyWGSL} from './native-sky.js';
 export const lakeWGSL=`
 struct Lake {
   mirrorVP:mat4x4f, view:mat4x4f, shoreUV:vec4f, depthUV:vec4f,
-  pose:vec4f, state:vec4f, marks:array<vec4f,4>, sailU:vec4f, sailV:vec4f
+  pose:vec4f, state:vec4f, marks:array<vec4f,4>, sailU:vec4f, sailV:vec4f,
+  nearSails:array<vec4f,2>
 }
 @group(3) @binding(0) var<uniform> lake:Lake;
 @group(3) @binding(1) var waves:sampler;
@@ -99,13 +100,31 @@ fn disturbance(p:vec2f,chop:vec2f,t:f32)->vec4f{
   }
   return vec4f(slope,foam,shade);
 }
-@fragment fn lakeFS(i:WaterPoint)->@location(0) vec4f{
+// Leave the distant shore to the planar mirror. The acceleration structure
+// includes nearby landing posts, the hull and passing sailboats.
+fn waterReceiver(q:vec2f,bank:f32,d:f32)->f32{
+  let shore=(1.-smoothstep(10.,19.,d))*(1.-smoothstep(6.,12.,bank));
+  let hull=lake.state.x*(1.-smoothstep(2.91,5.1,d));
+  var sail=0.;
+  for(var j=0;j<2;j++){
+    let v=lake.nearSails[j];
+    if(v.w>.5){sail=max(sail,1.-smoothstep(7.,16.,distance(q,v.xy)-v.z));}
+  }
+  return max(max(shore,hull),sail*(1.-smoothstep(13.,19.,d)));
+}
+fn lakePixel(i:WaterPoint,receiver:bool)->vec4f{
   let delta=frame.eyeTime.xyz-i.p;
   let d=length(delta);
+  if(receiver&&d>=19.){discard;}
   let view=delta/max(.001,d);
   let t=frame.eyeTime.w;
   let q=i.p.xz;
   let bank=shoal(q);
+  var local=0.;
+  if(receiver){
+    local=waterReceiver(q,bank,d);
+    if(bank<=0.||local<=0.){discard;}
+  }
   let turn=mat2x2f(.743,.669,-.669,.743);
   let wind=textureSample(slopes,waves,q*.0116+vec2f(-.006,.003)*t).rg-.5;
   let wave=textureSample(slopes,waves,q*.047-vec2f(.013,.016)*t+wind*.014).rg-.5;
@@ -123,6 +142,14 @@ fn disturbance(p:vec2f,chop:vec2f,t:f32)->vec4f{
   micro+=wake.xy;
   let n=normalize(vec3f(micro.x-i.swell.x,1.,micro.y-i.swell.y));
   let ray=reflect(-view,n);
+  let incident=saturate(dot(n,view));
+  let horizon=smoothstep(-.11,.113,ray.y);
+  let down=smoothstep(.16,.65,view.y);
+  var fres=.089+.471*pow(1.-incident,4.57)*(.227+.918*horizon)+down*(.036+.134*(1.-incident));
+  if(receiver){
+    if(ray.y< -.023||incident<=0.){discard;}
+    return vec4f(n,local*fres*(1.-min(wake.z,.746)));
+  }
   let ambient=sqrt(max(vec3f(0.),skyModel(ray,true)));
   var env=ambient;
   if(lake.state.w>.01&&d<165.&&i.mirror.w>.01){
@@ -134,10 +161,6 @@ fn disturbance(p:vec2f,chop:vec2f,t:f32)->vec4f{
     let rgb=sqrt(max(mirror.rgb/max(.001,mirror.a),vec3f(0.)));
     env=mix(env,rgb,usable*lake.state.w*mirror.a);
   }
-  let incident=saturate(dot(n,view));
-  let horizon=smoothstep(-.11,.113,ray.y);
-  let down=smoothstep(.16,.65,view.y);
-  var fres=.089+.471*pow(1.-incident,4.57)*(.227+.918*horizon)+down*(.036+.134*(1.-incident));
   let depth=max(.04,i.p.y+column(q,bank));
   let path=depth/(.29+.71*max(0.,view.y));
   var basin=mix(vec3f(.083,.267,.247),vec3f(.022,.197,.274),1.-exp(-path*.51))+down*vec3f(.024,.006,-.019);
@@ -191,6 +214,8 @@ fn disturbance(p:vec2f,chop:vec2f,t:f32)->vec4f{
   color=weatherTint(color);
   return vec4f(color*color,1.);
 }
+@fragment fn lakeFS(i:WaterPoint)->@location(0) vec4f{return lakePixel(i,false);}
+@fragment fn lakeReceiver(i:WaterPoint)->@location(0) vec4f{return lakePixel(i,true);}
 `;
 
 // Only power-of-two repeating fields use mipmaps. Average packed signed
@@ -256,13 +281,18 @@ export async function createLakePass(d,layout,lighting,sky){
   const module=d.createShaderModule({label:'Lake',code:'diagnostic(off, derivative_uniformity);\n'+frameWGSL+shadowWGSL+skyWGSL+lakeWGSL});
   const errors=(await module.getCompilationInfo()).messages.filter(m=>m.type==='error');
   if(errors.length)throw Error(errors.map(m=>m.lineNum+' '+m.message).join('\n'));
-  const pipeline=await d.createRenderPipelineAsync({label:'Lake Mendota',
+  const make=(label,entryPoint)=>d.createRenderPipelineAsync({label,
     layout:d.createPipelineLayout({bindGroupLayouts:[layout,sky.layout,lighting,bindings]}),
     vertex:{module,entryPoint:'lakeVS',buffers:[{arrayStride:12,attributes:[{shaderLocation:0,offset:0,format:'float32x3'}]}]},
-    fragment:{module,entryPoint:'lakeFS',targets:[{format:'rgba16float'}]},
+    fragment:{module,entryPoint,targets:[{format:'rgba16float'}]},
     depthStencil:{format:'depth24plus',depthWriteEnabled:true,depthCompare:'less-equal'}
   });
-  const resources=[],data=new Float32Array(72);
+  const pipeline=await make('Lake Mendota','lakeFS');
+  let receiver,pending;
+  function prepareReceiver(){
+    return pending??=make('Water ray receivers','lakeReceiver').then(p=>{receiver=p})
+  }
+  const resources=[],data=new Float32Array(80);
   let group,uniform,vertices,indices,indexFormat,color,depth,chop,version;
   function init(weather,u){
     function buffer(bytes,usage,src){
@@ -322,17 +352,22 @@ export async function createLakePass(d,layout,lighting,sky){
     data[46]=u.chopMix.value;data[47]=u.hasMirror.value;
     u.bladeWaves.value.forEach((mark,i)=>mark.toArray(data,48+i*4));
     u.sailShadeU.value.toArray(data,64);u.sailShadeV.value.toArray(data,68);
+    if(receiver)u.nearSails.value.forEach((v,i)=>v.toArray(data,72+i*4));
     d.queue.writeBuffer(uniform,0,data)
   }
-  function draw(pass,r,g,view){
+  function draw(pass,r,g,view,program=pipeline){
     const water=g.weather.water;
     if(!water.visible)return;
-    pass.setPipeline(pipeline);
+    pass.setPipeline(program);
     pass.setBindGroup(0,r.page(0).group,[view,0]);pass.setBindGroup(1,sky.group);
     pass.setBindGroup(2,r.receiver);pass.setBindGroup(3,group);
     pass.setVertexBuffer(0,vertices);pass.setIndexBuffer(indices,indexFormat);
     pass.drawIndexed(water.geometry.index.count);
     r.info.render.calls++;r.info.render.triangles+=water.geometry.index.count/3
   }
-  return {update,draw,destroy(){for(const item of resources)item.destroy()}}
+  function drawReceiver(pass,r,g,view){
+    const eye=g.camera.position;
+    if(receiver&&eye.y<=15&&eye.z<=140)draw(pass,r,g,view,receiver)
+  }
+  return {update,draw,prepareReceiver,drawReceiver,destroy(){for(const item of resources)item.destroy()}}
 }

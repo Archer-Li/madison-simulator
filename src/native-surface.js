@@ -22,6 +22,15 @@ export function depthKind(m,light){
   return u?.nature?20:u?.florets?21:u?.trees?3:0
 }
 
+// Traffic shares its uniforms between the opaque body and the transparent
+// windows. The paddle shaft distinguishes the kayak from the other cockpits.
+export function rayReceiverMaterial(m){
+  const tag=m.userData?.raySurface,u=m.uniforms;
+  if(tag==='glass'||tag==='enamel')return true;
+  if(u?.ride)return u.ride.value.z>=.42&&u.shape?.value.y>.5;
+  return !!(u?.rider&&u.shaft)
+}
+
 // Lighting and palette samplers are shared. Keep material-specific data
 // alongside the per-draw transform, including the current streaming fade.
 export function classify(material,geometry,object){
@@ -329,6 +338,22 @@ fn shopInterior(entry:vec2f,rear:vec2f,slope:vec2f,style:i32,lake:bool)->vec3f{
   return room;
 }
 
+fn paneFraction(id:i32,uv:vec2f)->f32{
+  if(id== -1){return 1.;}
+  let edge=abs(fract(uv+.5)-.5);
+  let px=clamp(fwidth(uv),vec2f(.0003),vec2f(.28));
+  let size=select(select(.025,.032,id== -13),.048,id== -15);
+  let bars=smoothstep(max(vec2f(0.),vec2f(size)-.44*px),vec2f(size)+.44*px,edge);
+  var amount=bars.x*bars.y;
+  if(id== -26){
+    let diag=abs(fract(vec2f(uv.x+uv.y,uv.x-uv.y)+.5)-.5);
+    amount*=smoothstep(.007,.034+max(px.x,px.y)*.56,min(diag.x,diag.y));
+  }
+  return amount;
+}
+fn paneSpecular(cosine:f32,seed:f32)->f32{
+  return mix(.115+.041*seed,.793,pow(max(0.,1.-max(.16,cosine)),4.));
+}
 fn glassColor(i:Vary,n:vec3f,view:vec3f)->vec3f {
   // Keep the room on a common wall grid when moving across mullions.
   let horizontal=vec3f(n.z,0.,-n.x);
@@ -437,7 +462,7 @@ fn glassColor(i:Vary,n:vec3f,view:vec3f)->vec3f {
     room=mix(mix(vec3f(.249,.218,.173),vec3f(.169,.214,.257),lit),room,resolved);
   }
   let reflected=campusSky(reflect(-view,n));
-  let r=mix(.115+.041*lit,.793,pow(max(0.,1.-d),4.));
+  let r=paneSpecular(d,lit);
   let indoor=room*select(.81,.94,shop);
   // Use the exact quantized pane seed and onset used by ClusterLight.
   let onset=select(.18+.57*fract(17.37*lit),.09,shop);
@@ -589,6 +614,79 @@ fn wellFill(d:f32,px:f32)->f32{
   return 1.-smoothstep(-px,px,d);
 }
 override surfaceKind:i32 = -1;
+fn grilleMask(id:i32,uv:vec2f)->f32{
+  let x=abs(uv.x);
+  let y=uv.y;
+  let grille=select(0.,1.-smoothstep(.003,.011,max(abs(y-.614)-.091,x-.366-(y-.594)*.683)),id== -9);
+  let inlet=1.-smoothstep(.002,.01,max(abs(y-.348)-.073,x-.513+(y-.387)*.332));
+  return max(max(grille,inlet),1.-smoothstep(.246,.273,y));
+}
+fn vehicleGlass(id:i32)->bool{
+  return id== -1||id== -8||id== -13||id== -19;
+}
+fn vehiclePaint(id:i32)->bool{
+  return id== -2||id== -9||id== -10||id== -12;
+}
+fn windowGlass(id:i32)->bool{
+  return id== -1||id== -13||id== -14||id== -26;
+}
+// A whole building can share one material. Collapse non-reflective faces
+// before rasterization, using only the tile code shared by all three corners.
+@vertex fn rayReceiverVertex(v:Vertex)->Vary{
+  let k=i32(obj.params.x);
+  let id=i32(floor(v.coat.w+.5));
+  let pane=windowGlass(id)||id>=100||(id>=16&&id<=19);
+  if(((k==12||k==0)&&pane)||(k==24&&v.coat.w<47.5)||
+     (k==9&&(vehicleGlass(id)||vehiclePaint(id)))||(k==7&&(id==1||id==3||id==18))){
+    return sceneVertex(v);
+  }
+  var absent:Vary;
+  absent.pos=vec4f(2.,2.,2.,1.);
+  return absent;
+}
+
+// Reflective pixels only. Store the facing normal and the fraction of the
+// surface response due to reflection. The depth attachment locates the
+// ray origin. The kayak has its own projection and uses rider-local axes.
+@fragment fn rayReceiver(i:Vary)->@location(0) vec4f{
+  let k=i32(obj.params.x);
+  let id=i32(floor(i.tile+.5));
+  let eye=select(frame.eyeTime.xyz,vec3f(0.),k==7);
+  let dist=distance(eye,i.world);
+  let view=(eye-i.world)/max(.0001,dist);
+  let n=faceForward(normalize(i.normal),-view,i.normal);
+  let grazing=1.-saturate(dot(view,n));
+  var weight=0.;
+  if(k==12||k==0){
+    if(dist>48.){discard;}
+    var glass=0.;
+    if(windowGlass(id)){
+      glass=paneFraction(id,i.uv);
+    }else if(id>=100||(id>=16&&id<=19)){
+      glass=aperture(select(id-16,(id-100)%4,id>=100),i.uv).a;
+    }
+    let seed=select(.5,round(i.local.x*255.)/255.,i.local.z>.01);
+    weight=glass*paneSpecular(1.-grazing,seed);
+  }else if(k==24){
+    if(dist>14.||i.tile>47.5||enamelMask(i.tile,i.uv)<.5){discard;}
+    weight=.819*(.037+.211*pow(grazing,4.))*(1.-smoothstep(6.,14.,dist));
+  }else if(k==9){
+    let edge=pow(grazing,3.);
+    if(vehicleGlass(id)){
+      weight=(.46+.49*edge)*(1.-.85*trafficSeal(id,i.uv));
+      weight*=mix(select(.58,.68,id== -19),1.,edge);
+    }else if(vehiclePaint(id)){
+      weight=.135+.448*edge;
+      if(id== -9||id== -10){weight*=1.-.91*grilleMask(id,i.uv);}
+    }
+    weight*=1.-smoothstep(12.,20.,dist);
+  }else if(k==7){
+    if(id==1){weight=.90*.84;}
+    if(id==3||id==18){weight=(.094+.41*pow(grazing,4.))*select(.82,.76,id==18);}
+  }
+  if(weight<.009){discard;}
+  return vec4f(n,weight);
+}
 fn surface(i:Vary,front:bool)->vec4f {
   let k=select(i32(obj.params.x),surfaceKind,surfaceKind>=0);
   let id=i32(floor(i.tile+.5));
@@ -805,13 +903,13 @@ fn surface(i:Vary,front:bool)->vec4f {
     let ray=reflect(-view,n);
     let detail=1.-smoothstep(12.,26.,dist);
     let edge=pow(1.-saturate(dot(view,n)),3.);
-    let body=id== -2||id== -9||id== -10||id== -12;
+    let body=vehiclePaint(id);
     let finish=select(color,color*obj.extra.rgb,body);
     var basePaint=finish;
     var baseMetal=select(0.,.24,body);
     var baseRough=select(.81,.27,body);
     let baseGlow=select(vec3f(0.),color*.47*night,id== -5||id== -15);
-    if(detail<1.&&(id== -1||id== -8||id== -13||id== -19)){
+    if(detail<1.&&vehicleGlass(id)){
       let canopy=paletteAt(31,ray.xy*.781+point.xz*.014).g;
       let field=mix(vec3f(.145,.133,.108),campusSky(ray),smoothstep(-.083,.081,ray.y-.17-(canopy-.53)*.53));
       basePaint=mix(vec3f(.092,.117,.136),field,.43);
@@ -824,7 +922,7 @@ fn surface(i:Vary,front:bool)->vec4f {
       if(id== -22&&color.r<.5){discard;return vec4f(0.);}
     }else if(id== -11||id== -18){basePaint*=textureSample(detailSheet,clamped,uv).rgb;}
     if(detail>0.){
-      if(id== -1||id== -8||id== -13||id== -19){
+      if(vehicleGlass(id)){
         let seal=trafficSeal(id,uv);
         let field=roadEnvironment(ray,point,1.);
         let coat=(.088+.39*edge+.032*rain)*(1.-.94*seal);
@@ -832,7 +930,7 @@ fn surface(i:Vary,front:bool)->vec4f {
         opacity*=mix(mix(select(.58,.68,id== -19),1.,edge),.996,seal);
         glow=field*field*coat*(day+.047);
         rough=mix(.245,.79,seal);
-      }else if(id== -2||id== -9||id== -10||id== -12){
+      }else if(body){
         color=finish*.81;
         let grain=paletteAt(31,i.local.xz*.77+i.local.y*vec2f(.63,-.68)).r;
         let dirt=(1.-smoothstep(.21,.76,i.local.y))*(.3+.7*grain)*(1.-rain);
@@ -840,11 +938,8 @@ fn surface(i:Vary,front:bool)->vec4f {
         rough=.31-.09*rain+.18*dirt;
         var coat=.037+.167*edge;
         if(id== -9||id== -10){
-          let x=abs(uv.x);
           let y=uv.y;
-          let grille=select(0.,1.-smoothstep(.003,.011,max(abs(y-.614)-.091,x-.366-(y-.594)*.683)),id== -9);
-          let inlet=1.-smoothstep(.002,.01,max(abs(y-.348)-.073,x-.513+(y-.387)*.332));
-          let mask=max(max(grille,inlet),1.-smoothstep(.246,.273,y));
+          let mask=grilleMask(id,uv);
           let slats=smoothstep(.6,.873,cos(y*179.))*(1.-smoothstep(.007,.021,fwidth(y)));
           color=mix(color,vec3f(.084,.089,.094)+.139*slats,mask);
           rough=mix(rough,.69,mask);
@@ -872,7 +967,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     if(bus){
       if(id== -11||id== -23){glow=color*color*.93;}
       if(id== -14){glow=color*vec3f(.5,.48,.42)*night;}
-      if(id== -1||id== -8||id== -13||id== -19){opacity=.31;}
+      if(vehicleGlass(id)){opacity=.31;}
       opacity*=obj.ride.z;
     }
   }else if(k==29){
@@ -974,7 +1069,7 @@ fn surface(i:Vary,front:bool)->vec4f {
       map=21;
     }
   }else if(k==0||k==12||k==19){
-    let glass=id== -1||(id<= -13&&id>= -15)||id== -26;
+    let glass=windowGlass(id)||id== -15;
     let wall=vec2f(dot(point.xz,vec2f(n.z,-n.x)),point.y);
     if(id== -12&&k==12){
       // The ink is a separate layer. Match inscription's legibility and
@@ -1033,17 +1128,14 @@ fn surface(i:Vary,front:bool)->vec4f {
       if(id<=15){map=id;}
     }
     if(glass){
-      window=1.;
+      window=paneFraction(id,uv);
       if(id!= -1){
-        let edge=abs(fract(uv+.5)-.5);
-        let px=clamp(fwidth(uv),vec2f(.0003),vec2f(.28));
-        let size=select(select(.025,.032,id== -13),.048,id== -15);
-        let bars=smoothstep(max(vec2f(0.),vec2f(size)-.44*px),vec2f(size)+.44*px,edge);
-        window=bars.x*bars.y;
         color=select(vec3f(.788,.769,.676),vec3f(.165,.198,.177),id== -14||id== -26);
         if(id== -15){
           // Pressed glass blocks scatter light. Match the frosted joints
           // and rolled surface in windowSurface without a visible room.
+          let edge=abs(fract(uv+.5)-.5);
+          let px=clamp(fwidth(uv),vec2f(.0003),vec2f(.28));
           let grain=paletteAt(37,wall*1.724).rg;
           let block=mix(.5,campusHash(floor(uv)),1.-smoothstep(.12,.48,max(px.x,px.y)));
           let rim=smoothstep(.056,.223,min(edge.x,edge.y));
@@ -1052,9 +1144,6 @@ fn surface(i:Vary,front:bool)->vec4f {
           color=mix(vec3f(.719,.722,.661),frost,window);
           rough=mix(.81,.58,window);
           window=0.;
-        }else if(id== -26){
-          let diag=abs(fract(vec2f(uv.x+uv.y,uv.x-uv.y)+.5)-.5);
-          window*=smoothstep(.007,.034+max(px.x,px.y)*.56,min(diag.x,diag.y));
         }
       }
     }else if(id>=100||(id>=16&&id<=19)){

@@ -184,7 +184,8 @@ fn twigLife(v:Vertex)->f32{
   if(v.tint.x<0.&&q>1.5){r=52.;}
   return 1.-select(smoothstep(r-2.,r+2.,d),smoothstep(r-.481,r+1.897,d),paired);
 }
-@vertex fn vertex(v:Vertex)->Vary{
+@vertex fn vertex(v:Vertex)->Vary{return sceneVertex(v);}
+fn sceneVertex(v:Vertex)->Vary{
   let kind=select(obj.params.x,f32(surfaceKind),surfaceKind>=0);
   // Broadleaf cards shed in winter. Trunks, branches and needles are
   // separate geometry and remain in the colour and shadow passes.

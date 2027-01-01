@@ -88,6 +88,7 @@ export async function pipelines(d,game,format){
     return d.createBindGroup({layout:lighting,
       entries:[atlas,sampler,{buffer:lights},{buffer:bins},...fields.inputs].map((resource,binding)=>({binding,resource}))})
   }
-  return {layout,fields,lake,details,specialized,opaque,transparent,clear,shadow,lean,leaves,cutLean,skyPass,sky,surface,post,weather,spray,cluster,receivers,
+  const rayReceiver=()=>pipeline('Ray receivers',main,'rayReceiverVertex','rayReceiver');
+  return {layout,fields,lake,details,rayReceiver,specialized,opaque,transparent,clear,shadow,lean,leaves,cutLean,skyPass,sky,surface,post,weather,spray,cluster,receivers,
     destroy(){for(const r of [lake,details,fields,lights,bins,view,sky,surface,post,weather,spray])r.destroy()}}
 }
