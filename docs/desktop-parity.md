@@ -50,7 +50,7 @@ The 4× facade shader on desktop Chrome (Apple GPU, metal-3) slowed down when it
 
 - **Facade** varied depth resolve, glass, coverage, shadow and shading work. **Glass** isolated room and tenant code. These tests include intentionally incomplete images and only guide profiling.
 - **Dispatch** changed the shop lookup for opaque material kinds 0 and 12. The first four columns retain the shop and its shading. The last column shares a texture operation while keeping the switch. The CSV also records changing both operations, removing displays, removing the library branch and bypassing the tenant function.
-- The game ships only paired selects. The window fixture exercises positive, negative, library and unknown tags, camera shifts, day/night, distance and texture loading. A separate 4× comparison on SwiftShader returned identical RGBA8 bytes across 94 small renders. The complete game uses RGBA16F and live simulation, so exact equality is limited to the fixture.
+- The game ships only paired selects. The window fixture exercises positive, negative, library and unknown tags, camera shifts, day/night, distance and texture loading. A separate 4× comparison on SwiftShader returned identical RGBA8 bytes across 92 renders of 64 × 32 pixels. The complete game uses RGBA16F and live simulation, so exact equality is limited to the fixture.
 
 To repeat a full comparison, use the benchmark procedure above on [the prior build](https://github.com/odysa/madverse/commit/182634b038bf9542abc0318a5f9e63bc2145a90f) and the tested revision. The [prior desktop results](https://github.com/odysa/madverse/blob/182634b038bf9542abc0318a5f9e63bc2145a90f/docs/desktop-parity.csv) averaged 52.58 FPS with RT off and 53.27 with RT on at 4K. Those runs were in an earlier session.
 
