@@ -11,6 +11,7 @@ import {
   VOICE_VERSION,
   VOICE_CODEC_ULAW,
   VOICE_CODEC_RADIO,
+  VOICE_CODEC_HOTDOG_PA,
   VOICE_CLIENT_HEADER,
   VOICE_SERVER_HEADER,
   RADIO_HOTDOG_RANGE,
@@ -188,6 +189,14 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
   const srvRadio=unpackServerVoiceFrame(srvRadioBuf.buffer);
   assert.equal(srvRadio.senderId,77);
   assert.equal(srvRadio.codec,VOICE_CODEC_RADIO);
+  // Server-stamped VOICE_CODEC_HOTDOG_PA (3) is rejected from clients but accepted from server.
+  assert.equal(packVoiceFrame(1,payload,VOICE_CODEC_HOTDOG_PA),null,'clients must not pack server-stamped hotdog PA codec');
+  const spoofClient=new Uint8Array(radioPkt);spoofClient[3]=VOICE_CODEC_HOTDOG_PA;
+  assert.equal(unpackClientVoiceFrame(spoofClient),null,'client unpack must reject hotdog PA codec');
+  const srvHotdogPaBuf=new Uint8Array(srvRadioBuf);srvHotdogPaBuf[7]=VOICE_CODEC_HOTDOG_PA;
+  const srvHotdogPa=unpackServerVoiceFrame(srvHotdogPaBuf.buffer);
+  assert.equal(srvHotdogPa.senderId,77);
+  assert.equal(srvHotdogPa.codec,VOICE_CODEC_HOTDOG_PA);
   const badSender=new Uint8Array(serverBuf);
   new DataView(badSender.buffer).setUint32(0,0,true);
   assert.equal(unpackServerVoiceFrame(badSender),null);
@@ -827,6 +836,58 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
     await pvc.setMode('off');
     assert.equal(pvc.radioCaptureNode,null,'voice off must stop public PA');
     pvc.dispose();
+  }
+
+  // 9d. Unmanned / parked vehicle PA: Public Campus VOICE_CODEC_HOTDOG_PA + Friend Room parked radioPos routing.
+  {
+    const mockCtx={
+      state:'running',currentTime:1,destination:{},listener:{},
+      createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v}},connect(){},disconnect(){}}},
+      createBuffer(_ch,len,rate){return {duration:len/rate,copyToChannel(){}}},
+      createBufferSource(){return {connect(){},disconnect(){},start(){}}}
+    };
+    const vc=new VoiceController({audio:{ctx:mockCtx,enabled:true}});
+    const room={public:true,closed:false,voiceSupported:true,radioSupported:true,setVoiceListen(){},sendVoice(){}};
+    vc.attach(room);
+    await vc.mixer.ensureContext();
+    // Owner (42) walked out of peerPoses, but parked Hot Dog Mobile is at (100, 0, 0).
+    vc.receiveWorldVoice(42,1,new Uint8Array(VOICE_FRAME_SAMPLES).fill(0xff),VOICE_CODEC_HOTDOG_PA);
+    const parkedHotdog={x:100,y:0,z:0};
+    // Listener at (120, 0, 0) = 20 m from parked Hot Dog Mobile -> audible & mutes default jingle!
+    vc.update({x:120,y:0,z:0,yaw:0,interior:0},new Map(),null,parkedHotdog);
+    assert.equal(vc.hotdogRadioActive,true,'listener within 50 m of parked Hot Dog PA hears it & mutes default jingle');
+    // Listener at (160, 0, 0) = 60 m from parked Hot Dog Mobile -> out of range, jingle not muted.
+    vc.update({x:160,y:0,z:0,yaw:0,interior:0},new Map(),null,parkedHotdog);
+    assert.equal(vc.hotdogRadioActive,false,'listener beyond 50 m of parked Hot Dog PA must not mute jingle');
+    vc.dispose();
+
+    // Friend Room parked Hot Dog PA routes strictly from parked radioPos, NOT walking owner's position.
+    const radioTrack={id:'parked-radio',enabled:true,stop(){}};
+    const friend=new FriendRoom({
+      code:'23456789ABCDEFGH',endpoint:'http://127.0.0.1',
+      read:()=>({state:{x:0,z:0,foot:0,yaw:0,mode:'walk'},interior:0}),change(){}
+    });
+    friend.id='owner';friend.status='live';
+    const now=performance.now();
+    const makePeer=x=>({motion:{samples:[{x,z:0,y:0,interior:0,mode:'walk'}]},voiceAt:now});
+    friend.peers.set('nearTruck',makePeer(120)); // 20 m from parked truck (100,0,0), 120 m from walking owner (0,0,0)
+    friend.peers.set('nearOwner',makePeer(10));  // 10 m from walking owner, 90 m from parked truck
+    const teamSent=[];
+    const linkTruck={open:true,localTrack:null,setAudioTrack(t){this.localTrack=t},sendTeam(m){teamSent.push(['nearTruck',m])}};
+    const linkOwner={open:true,localTrack:null,setAudioTrack(t){this.localTrack=t},sendTeam(m){teamSent.push(['nearOwner',m])}};
+    friend.connections.set('nearTruck',linkTruck);
+    friend.connections.set('nearOwner',linkOwner);
+
+    friend.setAudioRoute({track:radioTrack,micActive:false,radioMode:'hotdog',radioRange:50,radioPos:{x:100,y:0,z:0}});
+    assert.equal(linkTruck.localTrack,radioTrack,'peer 20 m from parked Hot Dog Mobile receives PA track');
+    assert.equal(linkOwner.localTrack,null,'peer 90 m from parked Hot Dog Mobile (10 m from walking owner) gets null');
+    assert.ok(teamSent.some(([to,m])=>to==='nearTruck'&&m.team==='radio'&&m.m==='hotdog'&&Array.isArray(m.p)&&m.p[0]===10000),
+      'radio message includes parked coordinates');
+    // Late join flushPeerTeam also includes parked coordinates.
+    teamSent.length=0;
+    friend.flushPeerTeam('nearTruck');
+    assert.ok(teamSent.some(([to,m])=>to==='nearTruck'&&m.team==='radio'&&m.m==='hotdog'&&m.p?.[0]===10000),
+      'flushPeerTeam syncs parked radio position to late joiners');
   }
 }
 

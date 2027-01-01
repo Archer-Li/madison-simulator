@@ -361,7 +361,8 @@ function mode(to){
   const bell=$('#speed button'),car=to==='car',horn=car||to==='hotdog';
   bell.title=horn?'Sound the horn (R)':'Ring bell (R)';bell.setAttribute('aria-label',horn?'Sound the horn':'Ring bike bell');
   hud.classList.toggle('driving',car);
-  radio.vehicle(view==='game'&&!flying()&&to);
+  const vehPos=state.mode==='hotdog'?game?.hotdog?.sourcePosition?.():{x:state.x,y:state.foot||0,z:state.z};
+  radio.vehicle(view==='game'&&!flying()&&to,vehPos);
   hud.classList.toggle('bike',wheeled||horn||isAfloat(to)||to==='moto');
   rides?.show(to==='moto',car,to==='moto'||horn);
   hud.classList.toggle('sail',to==='sail');
@@ -371,7 +372,7 @@ function mode(to){
 }
 function unlock(){if(document.pointerLockElement)document.exitPointerLock?.()}
 function stop(){
-  radio.vehicle(false);
+  radio.vehicle(false,null,true);
   friends?.chat?.close();
   friends?.gestures.reset();
   game?.snack?.quiet();
@@ -423,7 +424,7 @@ async function joinWorld(){
   })
 }
 function screen(to,{unavailable=false}={}){
-  if(to!=='game'){radio.vehicle(false);friends?.chat?.close();closeClimateMenu();buckyUI?.hide()}
+  if(to!=='game'){radio.vehicle(false,null,to==='title');friends?.chat?.close();closeClimateMenu();buckyUI?.hide()}
   photoSession.reset();
   view=to;title.hidden=to!=='title';hud.hidden=to!=='game';
   $('#photo').hidden=to!=='photo';$('#tools').hidden=to==='photo';
@@ -1254,7 +1255,15 @@ function telemetry(start=false){
   radio.setPAAvailable(!!(radioVoice?.supported&&radioVoice.enabled&&!radioVoice.deafened&&
     radioVoice.room.status==='live'&&(!radioVoice.room.public||radioVoice.room.radioSupported)),
     !!(radioVoice?.micOpen&&!radioVoice.room?.public));
-  radio.vehicle(!flying()&&state.mode);
+  const radioVehPos=state.mode==='hotdog'?game?.hotdog?.sourcePosition?.():{x:state.x,y:state.foot||0,z:state.z};
+  radio.vehicle(!flying()&&state.mode,radioVehPos);
+  if(radio.parked?.mode==='hotdog'&&game?.hotdog?.occupiedBy&&game.hotdog.occupiedBy!=='local'){
+    radio.stopParked();
+  }
+  radio.updateListener(
+    {x:state.x,y:state.foot||0,z:state.z,yaw:state.yaw,interior:game?.interior?.id||0},
+    radio.parked?.mode==='hotdog'?game?.hotdog?.sourcePosition?.():null
+  );
   if(flying()){
     for(const {button} of invitations)button.hidden=true;
     carButton.hidden=true;
@@ -1350,7 +1359,7 @@ function telemetry(start=false){
     $('#turn').style.transform='rotate('+(nav.bearing-bearing)+'deg)';
     $('#nav-info').textContent=(nav.water?'Shore near ':'')+state.target.name+' · '+(nav.distance>1000?(nav.distance/1000).toFixed(1)+' km':Math.ceil(nav.distance)+' m')
   }
-  audio.update(state,player.sail,game?.hotdog?.sourcePosition(),player?.hotdogView==='first',!!friends?.voice?.hotdogRadioActive)
+  audio.update(state,player.sail,game?.hotdog?.sourcePosition(),player?.hotdogView==='first',!!(friends?.voice?.hotdogRadioActive||radio.hotdogPlaying))
 }
 function physics(now){
   if(!active())return;
@@ -1406,7 +1415,7 @@ function update(){
   let uiMs=0;
   if(now-lastInfo>65){
     const uiT0=perf?performance.now():0;
-    if(view==='game')telemetry();else if(!flying())audio.update(state,player.sail,game?.hotdog?.sourcePosition(),player?.hotdogView==='first',!!friends?.voice?.hotdogRadioActive);
+    if(view==='game')telemetry();else if(!flying())audio.update(state,player.sail,game?.hotdog?.sourcePosition(),player?.hotdogView==='first',!!(friends?.voice?.hotdogRadioActive||radio.hotdogPlaying));
     if(perf)uiMs+=performance.now()-uiT0;
     lastInfo=now
   }

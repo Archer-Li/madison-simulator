@@ -1,5 +1,5 @@
 import {icon} from './interface.js';
-import {radioRangeFor} from './voice-spatial.js';
+import {radioRangeFor,radioMix} from './voice-spatial.js';
 import './vehicle-radio.css';
 
 // One fictional station shares a private queue across all three vehicles.
@@ -55,6 +55,8 @@ export class VehicleRadio{
     this.paAvailable=false;
     this.paMicPriority=false;
     this.vehicleMode='';
+    this.inVehicle=false;
+    this.parked=null;
     const button=this.button=document.createElement('button');
     button.id='radio-button';button.className='glass';button.hidden=true;
     button.setAttribute('aria-label','Vehicle radio');
@@ -85,6 +87,10 @@ export class VehicleRadio{
     };
     get('broadcast').onclick=()=>{
       if(!this.paAvailable||!this.track)return;
+      if(this.broadcast&&!this.inVehicle&&this.parked){
+        this.stopParked();
+        return
+      }
       this.broadcast=!this.broadcast;
       this.notifyBroadcast();
       this.render()
@@ -166,6 +172,7 @@ export class VehicleRadio{
     this.paAvailable=available;
     this.paMicPriority=micPriority;
     if(!available&&this.broadcast){
+      if(!this.inVehicle&&this.parked){this.stopParked();return}
       this.broadcast=false;
       this.notifyBroadcast()
     }
@@ -173,26 +180,96 @@ export class VehicleRadio{
   }
   get broadcastRange(){return radioRangeFor(this.vehicleMode)}
   get broadcasting(){return !!(this.broadcast&&this.sound.radioPlaying&&this.broadcastRange>0&&this.gain)}
+  get hotdogPlaying(){return !!(this.sound.radioPlaying&&this.vehicleMode==='hotdog')}
   notifyBroadcast(){
     this.onBroadcastChange?.({
       node:this.gain||null,
       active:this.broadcasting,
       mode:this.vehicleMode,
-      range:this.broadcastRange
+      range:this.broadcastRange,
+      pos:this.parked?{x:this.parked.x,y:this.parked.y,z:this.parked.z,interior:0}:null
     })
   }
-  vehicle(mode){
-    const show=mode==='car'||mode==='moto'||mode==='hotdog';
-    const nextMode=show?mode:'';
-    const modeChanged=nextMode!==this.vehicleMode;
-    if(modeChanged)this.broadcast=false;
-    this.vehicleMode=nextMode;
-    if(show===!this.button.hidden){
-      if(modeChanged){this.notifyBroadcast();this.render()}
+  stopParked(){
+    if(!this.parked)return;
+    this.parked=null;
+    this.broadcast=false;
+    this.vehicleMode='';
+    this.inVehicle=false;
+    this.button.hidden=true;
+    this.open(false);
+    this.sync()
+  }
+  updateListener(listenerPose,parkedPos=null){
+    const ctx=this.sound.ctx;
+    if(!this.localGain||!ctx)return;
+    const now=ctx.currentTime;
+    if(!this.parked||this.inVehicle){
+      this.localGain.gain.setTargetAtTime(1,now,.04);
+      if(this.localPanner)this.localPanner.pan.setTargetAtTime(0,now,.04);
       return
     }
-    this.button.hidden=!show;
-    if(!show)this.open(false);
+    if(parkedPos&&Number.isFinite(parkedPos.x)&&Number.isFinite(parkedPos.z)){
+      this.parked.x=parkedPos.x;
+      this.parked.z=parkedPos.z;
+      if(Number.isFinite(parkedPos.y))this.parked.y=parkedPos.y;
+    }
+    const mix=radioMix(listenerPose,this.parked,this.parked.mode);
+    this.localGain.gain.setTargetAtTime(mix.gain,now,.04);
+    if(this.localPanner)this.localPanner.pan.setTargetAtTime(mix.pan,now,.04)
+  }
+  vehicle(mode,pos=null,forceStop=false){
+    const isVeh=mode==='car'||mode==='moto'||mode==='hotdog';
+    if(isVeh){
+      if(this.parked&&this.parked.mode===mode){
+        // Re-entered the same parked vehicle: seamlessly resume in-cab playback & PA.
+        this.parked=null;
+        this.inVehicle=true;
+        this.button.hidden=false;
+        this.notifyBroadcast();
+        this.render();
+        return
+      }
+      const modeChanged=mode!==this.vehicleMode;
+      if(modeChanged){this.broadcast=false;this.parked=null}
+      this.vehicleMode=mode;
+      this.inVehicle=true;
+      if(!this.button.hidden){
+        if(modeChanged){this.notifyBroadcast();this.render()}
+        return
+      }
+      this.button.hidden=false;
+      this.sync();
+      return
+    }
+    // Exiting a vehicle (or non-vehicle mode): keep playing & broadcasting if PA is active!
+    if(!forceStop&&this.broadcast&&this.on&&this.track&&this.vehicleMode){
+      if(!this.parked){
+        this.parked={
+          mode:this.vehicleMode,
+          x:Number.isFinite(pos?.x)?pos.x:0,
+          y:Number.isFinite(pos?.y)?pos.y:0,
+          z:Number.isFinite(pos?.z)?pos.z:0,
+          interior:0
+        };
+      }
+      this.inVehicle=false;
+      this.button.hidden=false;
+      this.notifyBroadcast();
+      this.render();
+      return
+    }
+    const changed=!!this.vehicleMode||!!this.parked||this.broadcast||this.inVehicle;
+    this.broadcast=false;
+    this.parked=null;
+    this.vehicleMode='';
+    this.inVehicle=false;
+    if(this.button.hidden){
+      if(changed){this.notifyBroadcast();this.render()}
+      return
+    }
+    this.button.hidden=true;
+    this.open(false);
     this.sync()
   }
   open(show){
@@ -271,8 +348,17 @@ export class VehicleRadio{
     if(!sound.ctx){this.on=false;this.render('Audio unavailable');return}
     if(!this.gain){
       this.gain=sound.ctx.createGain();
+      this.localGain=sound.ctx.createGain();
+      this.localGain.gain.value=1;
       sound.ctx.createMediaElementSource(m).connect(this.gain);
-      this.gain.connect(sound.mix)
+      if(typeof sound.ctx.createStereoPanner==='function'){
+        this.localPanner=sound.ctx.createStereoPanner();
+        this.gain.connect(this.localPanner);
+        this.localPanner.connect(this.localGain);
+      }else{
+        this.gain.connect(this.localGain);
+      }
+      this.localGain.connect(sound.mix)
     }
     if(!m.hasAttribute('src')){
       this.gain.gain.setValueAtTime(this.playbackGain,sound.ctx.currentTime);
@@ -312,6 +398,8 @@ export class VehicleRadio{
     pa.title=!this.paAvailable?'PA requires an active voice connection and a compatible room'
       :!track?'Add a track to enable PA'
       :this.broadcast&&this.paMicPriority?'Friend Room mic in use. Close your mic to resume PA or click to cancel.'
+      :this.broadcast&&this.parked
+      ?`Parked vehicle broadcasting within ${range} m (click to stop)`
       :this.broadcast
       ?`Broadcasting to nearby players within ${range} m (click for private)`
       :`Private to your tab (click to broadcast within ${range} m)`;
@@ -323,7 +411,7 @@ export class VehicleRadio{
         current.scrollIntoView({block:'nearest'})
       }
     }
-    button.querySelector('span').textContent=on?frequency:'Radio';
+    button.querySelector('span').textContent=this.parked?`PA · ${range} m`:(on?frequency:'Radio');
     button.classList.toggle('tuned',on&&!muted);
   }
 }

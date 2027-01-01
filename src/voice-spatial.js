@@ -13,6 +13,7 @@ export const VOICE_FRAME_SAMPLES=VOICE_RATE*VOICE_FRAME_MS/1000; // 640
 export const VOICE_VERSION=1;
 export const VOICE_CODEC_ULAW=1;
 export const VOICE_CODEC_RADIO=2;
+export const VOICE_CODEC_HOTDOG_PA=3;
 export const RADIO_HOTDOG_RANGE=50;
 export const RADIO_HOTDOG_FULL=6;
 export const RADIO_VEHICLE_RANGE=5;
@@ -198,7 +199,7 @@ export function unpackServerVoiceFrame(buffer){
   const senderId=view.getUint32(0,true);
   if(!senderId)return null;
   const version=bytes[4],codec=bytes[7];
-  if(version!==VOICE_VERSION||(codec!==VOICE_CODEC_ULAW&&codec!==VOICE_CODEC_RADIO))return null;
+  if(version!==VOICE_VERSION||(codec!==VOICE_CODEC_ULAW&&codec!==VOICE_CODEC_RADIO&&codec!==VOICE_CODEC_HOTDOG_PA))return null;
   const seq=bytes[5]|(bytes[6]<<8);
   return {senderId,version,seq,codec,payload:bytes.subarray(VOICE_SERVER_HEADER)}
 }
