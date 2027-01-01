@@ -371,8 +371,13 @@ or forward even with the panel closed. Power turns the radio off and back on.
 The main sound switch mutes the radio too. Getting out, opening the map or
 hiding the tab pauses playback.
 
-Only you hear the music. Files you pick stay in this tab until you clear the
-queue or reload. Madison's [student radio](https://wsum.org/the-station/training/)
+Playback starts **Private**. In a compatible multiplayer room with voice enabled,
+click **Private** to send the playing audio to nearby listeners within 5 m of a
+car or motorcycle, or 50 m of the Hot Dog Mobile. Click **PA** to return to
+private playback. In Friend Rooms the microphone takes priority and PA resumes
+when you close the mic. Changing vehicles or leaving multiplayer resets the switch.
+Only share audio you have permission to broadcast. Your original files stay in
+this tab until you clear the queue or reload. Madison's [student radio](https://wsum.org/the-station/training/)
 inspired the feature. The station name and frequency are fictional.
 
 For a private offline copy with music built in, put your own MP3, M4A, OGG,
