@@ -152,7 +152,7 @@ fn lakePixel(i:WaterPoint,receiver:bool)->vec4f{
   }
   let ambient=sqrt(max(vec3f(0.),skyModel(ray,true)));
   var env=ambient;
-  if(lake.state.w>.01&&d<165.&&i.mirror.w>.01){
+  if(frame.counts.w!=3.&&lake.state.w>.01&&d<165.&&i.mirror.w>.01){
     let tilt=lake.view*vec4f(n.x,0.,n.z,0.);
     let uv=i.mirror.xy/i.mirror.w*vec2f(.5,-.5)+.5-tilt.xz*vec2f(.174,.29)*(.51+.56*exp(-d*.018));
     let border=min(uv,1.-uv);

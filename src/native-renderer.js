@@ -1,3 +1,4 @@
+import {writeTraffic} from './native-traffic.js';
 import {NativeRays} from './native-rays.js';
 import {RayBudget} from './ray-budget.js';
 import {packLawn} from './native-lawn.js';
@@ -195,14 +196,7 @@ class NativeRenderer{
         data.set([c?.r??1,c?.g??1,c?.b??1,m.opacity??1],k+16);
         data.set([info.kind,a.tile||a.coat?1:0,a.tint||a.color||a.coat?1:0,a.normal?1:0],k+20);
         data.set(info.extra||[0,0,0,0],k+24);data[k+28]=info.kind===28||info.kind===7?0:info.extra?.[3]||0;
-        if(info.kind===9){
-          const u=m.uniforms;
-          data.fill(0,k+32,k+48);
-          if(u.coach){
-            u.ride.value.toArray(data,k+32);u.shape.value.toArray(data,k+36);
-            u.coach.value.toArray(data,k+40);u.bend.value.toArray(data,k+44)
-          }
-        }
+        if(info.kind===9)writeTraffic(data,k+32,m.uniforms);
         const rig=a.jointIds?m.uniforms?.skin?.value:a.joint&&info.kind===14?m.uniforms?.pose?.value:null;
         data[k+31]=o.isInstancedMesh?1:0;
         data[k+29]=0;data[k+30]=o.isInstancedMesh&&a.hinge?1:0;

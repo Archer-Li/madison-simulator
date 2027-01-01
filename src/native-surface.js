@@ -1,3 +1,4 @@
+import {trafficWGSL} from './native-traffic.js';
 import {armoryWGSL} from './armory-light.js';
 import {pondWGSL} from './native-pond.js';
 import {terraceWGSL} from './terrace-field.js';
@@ -94,6 +95,7 @@ ${indoorWGSL}
 ${architectureWGSL}
 ${streetWGSL}
 ${vehicleWGSL}
+${trafficWGSL}
 ${terraceWGSL}
 fn deform(p:vec3f,n:vec3f,tile:f32,uv:vec2f,hinge:vec3f)->vec3f {
   let k=select(i32(obj.params.x),surfaceKind,surfaceKind>=0);
@@ -916,6 +918,8 @@ fn surface(i:Vary,front:bool)->vec4f {
       baseMetal=.16;baseRough=.24;
     }
     let bus=obj.coach.y>0.;
+    if(!bus&&obj.ride.z<.998&&campusHash(floor(i.pos.xy))>obj.ride.z){discard;}
+    if(id== -7){basePaint*=textureSample(roomLight,clamped,uv).rgb;color=basePaint;}
     if(bus&&id== -20){basePaint=coachPaint(uv);color=basePaint;}
     if(bus&&(id== -11||id== -23||id== -22)){
       basePaint=coachSign(uv,id);color=basePaint;
@@ -924,7 +928,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     if(detail>0.){
       if(vehicleGlass(id)){
         let seal=trafficSeal(id,uv);
-        let field=roadEnvironment(ray,point,1.);
+        let field=trafficReflection(ray,point);
         let coat=(.088+.39*edge+.032*rain)*(1.-.94*seal);
         color=mix(vec3f(.133,.163,.176),vec3f(.068,.071,.074),seal);
         opacity*=mix(mix(select(.58,.68,id== -19),1.,edge),.996,seal);
@@ -945,7 +949,7 @@ fn surface(i:Vary,front:bool)->vec4f {
           rough=mix(rough,.69,mask);
           coat*=1.-.91*mask;
         }
-        let field=roadEnvironment(ray,point,1.);
+        let field=trafficReflection(ray,point);
         glow=field*field*coat*(day+.047);
       }else if(id== -3){
         metal=.79;rough=.36;color*=.82;
@@ -969,6 +973,11 @@ fn surface(i:Vary,front:bool)->vec4f {
       if(id== -14){glow=color*vec3f(.5,.48,.42)*night;}
       if(vehicleGlass(id)){opacity=.31;}
       opacity*=obj.ride.z;
+    }
+    if((id== -5||id== -16||id== -15)&&i.tint.g<select(.32,.26,id== -15)){
+      let stop=obj.ride.y;
+      color+=vec3f(.489,.072,.011)*stop;
+      glow+=vec3f(.855,.071,.016)*stop*(.56+.47*night);
     }
   }else if(k==29){
     // terrace-wells.js stores the root opening, frame half-width and

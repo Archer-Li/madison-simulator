@@ -210,6 +210,7 @@ fn sceneVertex(v:Vertex)->Vary{
   let coach=kind==9.&&obj.coach.y>0.;
   let axle=v.hinge.x+v.hinge.y;
   if(coach){p=coachPoint(p,axle,v.n.xyz,false);}
+  else if(kind==9.){p=carPoint(p,axle,v.n.xyz,false);}
   let twig=kind==3.&&obj.fade.z>0.;
   if(twig){p=mix(v.hinge.xyz,p,twigLife(v));}
   var world=(m*vec4f(p,1.)).xyz;
@@ -227,6 +228,7 @@ fn sceneVertex(v:Vertex)->Vary{
   }
   var n=v.n.xyz;
   if(coach){n=coachPoint(v.p,axle,n,true);}
+  else if(kind==9.){n=carPoint(v.p,axle,n,true);}
   if(kind!=4.&&kind!=5.){
     let norm=mat3x3f(m[0].xyz,m[1].xyz,m[2].xyz);
     let scale=vec3f(dot(norm[0],norm[0]),dot(norm[1],norm[1]),dot(norm[2],norm[2]));

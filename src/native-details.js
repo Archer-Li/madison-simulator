@@ -3,7 +3,7 @@
 // 48 m survey and the lens parameters for the distant lamp billboards.
 export const detailsWGSL=`
 @group(3) @binding(0) var lawn:texture_2d<f32>;
-struct DetailFrame { ground:vec4f, lens:vec4f }
+struct DetailFrame { ground:vec4f, lens:vec4f, wake:array<vec4f,6> }
 @group(3) @binding(1) var<uniform> detailFrame:DetailFrame;
 
 struct LeafInput {
@@ -44,10 +44,49 @@ fn folded(a:LeafInput,shade:bool)->Leaf{
   let fold=a.axis.w;
   let rim=fold*wing*(1.+sign(u)*(tilt+twist*v))*(1.+.043*sin(2.237*frame.eyeTime.w+a.axis.z));
   let spine=.018+(.023+.062*abs(tilt)+.071*step(0.,v))*v*v;
-  let rise=size*(rim+mix(spine,.028,smoothstep(5.16,9.23,d)));
+  var rise=size*(rim+mix(spine,.028,smoothstep(5.16,9.23,d)));
   var xy=a.origin.xz+(.5*size)*(side*u*a.form.w+along*v);
   let grad=2.*fold*(u*(1.41+fine*.57)+tilt+twist*v)/a.form.w;
   let slope=a.axis.xy+grad*side+2.*(fold*u*twist+.132*v+.03)*along;
+  var normal=normalize(vec3f(-slope.x,1.,-slope.y));
+  // Apply the same gust to the leaf and its contact footprint. The six
+  // trail samples are stamped in game time, so a paused photo stays still.
+  if(d<24.){
+    let vel=detailFrame.lens.zw;
+    let lateral=vec2f(-vel.y,vel.x);
+    let phase=a.axis.z;
+    var amount=0.;
+    var flank=0.;
+    var push=vec2f(0.);
+    for(var index=0;index<6;index++){
+      let w=detailFrame.wake[index];
+      let age=frame.eyeTime.w-w.z;
+      if(age<0.||age>2.2||w.w<.5){continue;}
+      let rel=a.origin.xz-w.xy;
+      let r2=dot(rel,rel);
+      let reach=1.35+min(2.1,w.w*.15);
+      if(r2>reach*reach*2.6){continue;}
+      let env=smoothstep(0.,.08,age)*(1.-smoothstep(.36,2.15,age))*
+        exp(-r2/(reach*reach*.48))*clamp(w.w*.16,0.,1.25);
+      let lat=dot(rel,lateral);
+      let s=select(select(-1.,1.,fract(phase*3.17)>.5),sign(lat),abs(lat)>.06);
+      let outwards=smoothstep(.12,.85,abs(lat));
+      amount+=env;flank+=env*outwards;
+      push+=(lateral*(s*(1.8-.65*outwards))+rel*inverseSqrt(max(.002,r2))*.32-vel*.38)*env;
+    }
+    if(amount>.002){
+      let cap=min(.78,max(.85,frame.eyeTime.y-leafHeight(a.origin.xz,a))*.54)*mix(.58,1.,saturate(flank/amount));
+      let lift=min(cap,amount*(.36+.56*fract(phase*1.732)));
+      let spin=phase+frame.eyeTime.w*(10.+7.5*fract(phase*.83));
+      let drift=push*.78+vec2f(cos(spin),sin(spin))*lift*.34;
+      let roll=sin(spin)*min(1.65,lift*3.8);
+      let pitch=cos(spin*.79+phase)*min(1.35,lift*3.);
+      let cr=cos(roll);let sr=sin(roll);let cp=cos(pitch);let sp=sin(pitch);
+      xy=a.origin.xz+drift+.5*size*(side*u*a.form.w*cr+along*v*cp);
+      rise+=lift+max(0.,.275*size*(u*a.form.w*sr+v*sp));
+      normal=normalize(normal+vec3f(side.x*sr+along.x*sp,cr*cp-1.,side.y*sr+along.y*sp));
+    }
+  }
   let uv=a.q*.5+.5;
   var under=uv;
   if(shade){
@@ -57,7 +96,7 @@ fn folded(a:LeafInput,shade:bool)->Leaf{
     xy+=thrown;
   }
   let point=vec3f(xy.x,leafHeight(xy,a)+select(rise,.00118,shade),xy.y);
-  return Leaf(project(point),point,normalize(vec3f(-slope.x,1.,-slope.y)),vec4f(uv,under),a.dye,vec3f(a.form.z,d,rise));
+  return Leaf(project(point),point,normal,vec4f(uv,under),a.dye,vec3f(a.form.z,d,rise));
 }
 @vertex fn foliageVS(a:LeafInput)->Leaf{return folded(a,false);}
 @vertex fn underVS(a:LeafInput)->Leaf{return folded(a,true);}
@@ -142,8 +181,8 @@ export async function createDetails(d,game,surface,layout,lighting,module){
     pipeline('underVS','underFS',blade),pipeline('glowVS','glowFS',lantern,true)]);
   const heights=d.createTexture({size:[24,24],format:'rgba32float',
     usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING});
-  const data=new Float32Array(8);
-  const constant=d.createBuffer({size:32,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.UNIFORM});
+  const data=new Float32Array(32);
+  const constant=d.createBuffer({size:data.byteLength,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.UNIFORM});
   const group=d.createBindGroup({layout:detailLayout,entries:[
     {binding:0,resource:heights.createView()},{binding:1,resource:{buffer:constant}}
   ]});
@@ -194,6 +233,9 @@ export async function createDetails(d,game,surface,layout,lighting,module){
     }
     const projection=game.camera.projectionMatrix.elements;
     data[2]=game.light.u.haze.value;data[4]=projection[0];data[5]=projection[5];
+    const light=game.light.u;
+    light.leafVel.value.toArray(data,6);
+    light.leafWake.value.forEach((wake,i)=>wake.toArray(data,8+4*i));
     d.queue.writeBuffer(constant,0,data);
     pass.setBindGroup(0,renderer.page(0).group,[view,0]);
     pass.setBindGroup(1,surface.group);pass.setBindGroup(2,renderer.receiver);pass.setBindGroup(3,group);

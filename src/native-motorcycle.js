@@ -345,7 +345,7 @@ export class MotorcyclePass{
       const g=o.geometry;
       const instances=o.isInstancedMesh?o.count:1;
       if(!instances)continue;
-      const range=g.drawRange,total=g.index?.count??a.position.count;
+      const range=g.drawRange,total=g.index?.count??g.attributes.position.count;
       function add(m,start=0,length=total){
         if(!m?.visible||m.uniforms?.tufts)return;
         const first=Math.max(range.start,start),count=Math.min(range.start+range.count,start+length,total)-first;
@@ -359,6 +359,7 @@ export class MotorcyclePass{
     const pass=r.encoder.beginRenderPass({label:'Rear view',timestampWrites:r.timer?.pass('rear'),
       colorAttachments:[{view:target.texture,loadOp:'clear',storeOp:'store'}],depthStencilAttachment:depth(target.z)});
     r.draw(pass,opaque,scene,cam,view,false);
+    p.lake.draw(pass,r,r.game,view);
     pass.setPipeline(p.skyPass);pass.setBindGroup(0,r.page(0).group,[view,0]);pass.setBindGroup(1,p.sky.group);pass.draw(3);
     r.draw(pass,transparent.sort((a,b)=>a.o.renderOrder-b.o.renderOrder||b.z-a.z),scene,cam,view,false);
     pass.end()

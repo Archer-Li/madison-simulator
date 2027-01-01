@@ -25,15 +25,16 @@ export async function createSurface(device,game,pond={view:null}){
     // Temin path distance fields are single-channel, linearly filtered
     // survey data. Keep all resolutions on the same grid as WebGL.
     const red=!array&&data?.byteLength===width*height;
-    const levelCount=chart||red?1:1+Math.floor(Math.log2(Math.max(width,height)));
+    const half=!array&&data instanceof Uint16Array&&data.length===width*height*4;
+    const levelCount=chart||red||half?1:1+Math.floor(Math.log2(Math.max(width,height)));
     const texture=device.createTexture({
-      label:image.name||'Campus surface',size:[width,height,depth],format:red?'r8unorm':'rgba8unorm',
+      label:image.name||'Campus surface',size:[width,height,depth],format:red?'r8unorm':half?'rgba16float':'rgba8unorm',
       mipLevelCount:levelCount,usage:GPUTextureUsage.COPY_DST|GPUTextureUsage.TEXTURE_BINDING|
         (levelCount>1?GPUTextureUsage.STORAGE_BINDING:0)|(data?0:GPUTextureUsage.RENDER_ATTACHMENT)
     });
     function write(){
       if(data){
-        queue.writeTexture({texture},data,{bytesPerRow:red?width:width*4,rowsPerImage:height},[width,height,depth])
+        queue.writeTexture({texture},data,{bytesPerRow:red?width:width*(half?8:4),rowsPerImage:height},[width,height,depth])
       }else{
         queue.copyExternalImageToTexture({source:image.image,flipY:!!image.flipY},
           {texture,premultipliedAlpha:!!image.premultiplyAlpha},[width,height])
@@ -122,8 +123,21 @@ export async function createSurface(device,game,pond={view:null}){
     }
     return frontage.group
   }
+  const trafficGroups=new WeakMap();
+  function traffic(u){
+    const signs=u.signs?.value;
+    updates.get(signs)?.();
+    const key=signs||u.wisconsin?.value||u;
+    if(!trafficGroups.has(key)){
+      const sheets=[signs,u.wisconsin?.value,u.wallGrid?.value,u.treeGrid?.value,u.canopyAtlas?.value,null];
+      const entries=sheets.map((image,i)=>({binding:i+5,resource:image?.image?.width?sheet(image):neutral}));
+      trafficGroups.set(key,device.createBindGroup({layout,entries:[...defaults,...entries]}))
+    }
+    return trafficGroups.get(key)
+  }
   function forMaterial(m){
     const u=m.uniforms;
+    if(u?.ride)return traffic(u);
     const grid=u?.sodHeights?.value;
     if(grid&&(grid!==survey||grid.version!==revision)){
       queue.writeTexture({texture:lawn},grid.image.data,{bytesPerRow:24*16},[24,24]);

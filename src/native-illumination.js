@@ -1,10 +1,12 @@
+import {BEAMS} from './climate-shader.js';
 import {CELL} from './lamp-field.js';
 // The same campus probes and short-range lamp transport as the CPU
 // simulation. A change of sun preset or streamed light cell updates only
 // its own texture. No per-frame scene readback.
 export const illuminationWGSL=`
 struct Bounce {
-  rect:vec4f, origin:vec4f, shape:vec4f, lamps:array<vec4f,8>, slots:array<vec4f,8>, pools:vec4f
+  rect:vec4f, origin:vec4f, shape:vec4f, lamps:array<vec4f,8>, slots:array<vec4f,8>, pools:vec4f,
+  beamAt:array<vec4f,${BEAMS}>, beamTo:array<vec4f,${BEAMS}>
 }
 @group(2) @binding(4) var lampDepth:texture_depth_2d;
 @group(2) @binding(5) var campusProbes:texture_2d<f32>;
@@ -45,6 +47,21 @@ fn lampShade(slot:vec3f,p:vec3f,nl:f32)->f32{
   let atten=textureSampleCompareLevel(lampDepth,pcf,(vec2f(slot.x,row)+uv)*bounce.shape.xy,depth);
   return cone*mix(1.,.09+.91*atten,slot.z);
 }
+// The rider and traffic share NightLights.aim with WebGL 2. Positions
+// are in metres, directions include the road grade and the low-beam tilt.
+fn headlights(p:vec3f,n:vec3f)->vec3f{
+  var sum=0.;
+  for(var i=0u;i<${BEAMS}u;i++){
+    let source=bounce.beamAt[i];
+    if(source.w<=0.){break;}
+    let delta=p-source.xyz;
+    let d=length(delta)+.05;
+    let ray=delta/d;
+    let cone=saturate(dot(ray,bounce.beamTo[i].xyz)*6.9-5.8)*(1.-.8*saturate(ray.y*7.7));
+    sum+=source.w*cone*cone*(.7-.3*dot(n,ray))*saturate(1.44-d*.0313)/(1.+.0045*d*d);
+  }
+  return sum*frame.climate.w*vec3f(1.05,.98,.84);
+}
 fn streetLight(p:vec3f,n:vec3f)->vec3f{
   if(frame.climate.w<=.001||frame.counts.w!=0.){return vec3f(0.);}
   var power=0.;
@@ -84,12 +101,12 @@ fn streetLight(p:vec3f,n:vec3f)->vec3f{
     let flux=mix(mix(a.rgb,b,min(height,1.)),c,saturate(height-1.));
     result+=bounce.origin.z*vec3f(.44,.31,.17)*flux*(1.-smoothstep(16.,20.,edge))*(1.-smoothstep(2.,3.,height));
   }
-  return result;
+  return result+headlights(p,n);
 }
 `;
 
 export function illumination(d,game){
-  const u=game.light.u,data=new Float32Array(80);
+  const u=game.light.u,data=new Float32Array(80+8*BEAMS);
   const buffer=d.createBuffer({size:data.byteLength,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
   const tex=(width,height,format='rgba8unorm')=>d.createTexture({size:[width,height],format,
     usage:GPUTextureUsage.TEXTURE_BINDING|(format==='depth24plus'?GPUTextureUsage.RENDER_ATTACHMENT:GPUTextureUsage.COPY_DST)});
@@ -120,6 +137,10 @@ export function illumination(d,game){
     u.lampLayout.value.toArray(data,8);data[11]=u.lampCount.value;
     for(let i=0;i<u.lampCount.value;i++){
       u.pathLights.value[i].toArray(data,12+i*4);u.lampSlot.value[i].toArray(data,44+i*4)
+    }
+    for(let i=0;i<BEAMS;i++){
+      u.beamAt.value[i].toArray(data,80+4*i);
+      u.beamTo.value[i].toArray(data,80+4*(BEAMS+i))
     }
     d.queue.writeBuffer(buffer,0,data)
   }
